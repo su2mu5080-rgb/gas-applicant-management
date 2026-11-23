@@ -1,0 +1,15 @@
+
+function safeSample() {
+  assertGASWriteEnabled_("safeSample");
+  const sheet = SpreadsheetApp.getActiveSheet();
+  sheet.appendRow(["架空データ"]);
+}
+
+function unsafeSample() {
+  const sheet = SpreadsheetApp.getActiveSheet();
+  sheet.appendRow(["架空データ"]);
+}
+
+function assertGASWriteEnabled_(functionName) {
+  throw new Error("安全ロック：" + functionName);
+}
