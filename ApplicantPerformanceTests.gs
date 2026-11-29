@@ -32,7 +32,8 @@ function runApplicantPerformanceTests() {
   t.check('大量：1回で20件まで下書き', run1.dispatch.drafted, 20);
 
   const dispatchSaves = wb.state.writeLog.slice(1, 1 + 40);
-  const heavy = ['応募者マスター', '確認待ちキュー', '確認待ち一覧', '取り込みエラー'];
+  // 返信1件ごとの保存では、変更のないシートと表示用シート（応募者一覧など）を書かない
+  const heavy = ['システム_応募者', 'システム_保留中の応募', 'システム_取り込みエラー', '要対応', '応募者一覧', 'はじめに'];
   t.check('書き込み削減：返信中の保存では変更のないシートを書かない',
     dispatchSaves.every(function(names) {
       return names.every(function(n) { return heavy.indexOf(n) === -1; });

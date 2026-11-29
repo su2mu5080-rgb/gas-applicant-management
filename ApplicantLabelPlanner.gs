@@ -44,7 +44,7 @@ function desiredLabelsForMessage_(store, messageId, names) {
   }
 
   const error = findIntakeError_(store, id);
-  if (error && error.status !== INTAKE_ERROR_STATUS.RESOLVED) {
+  if (error && error.status !== INTAKE_ERROR_STATUS.RESOLVED && error.status !== INTAKE_ERROR_STATUS.DISMISSED) {
     labels.push(names.error);
   }
   return labels;

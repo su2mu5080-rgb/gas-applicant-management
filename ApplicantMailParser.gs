@@ -150,7 +150,7 @@ function resolveJobId_(applicant, subject, jobMaster) {
 
   if (bodyJobId) {
     if (master.length === 0) {
-      return { jobId: bodyJobId, source: '本文（案件マスター未設定）', warning: '' };
+      return { jobId: bodyJobId, source: '本文（募集案件が未登録）', warning: '' };
     }
     const found = master.find(function(row) {
       return normalizeIdentifier_(row.jobId) === bodyJobId;
@@ -159,12 +159,12 @@ function resolveJobId_(applicant, subject, jobMaster) {
     return {
       jobId: '',
       source: '',
-      warning: '本文の案件ID「' + bodyJobId + '」は案件マスターにないか無効です'
+      warning: '本文の案件ID「' + bodyJobId + '」は「募集案件」シートにないか無効です'
     };
   }
 
   if (master.length === 0) {
-    return { jobId: '', source: '', warning: '案件IDを特定できません（案件マスター未設定）' };
+    return { jobId: '', source: '', warning: '案件IDを特定できません（募集案件が未登録）' };
   }
 
   const byName = master.filter(function(row) {

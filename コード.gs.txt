@@ -1,0 +1,2298 @@
+// ============================================================
+// 安全対策検証用 修正版（2026-11-14）
+// 元のバックアップを基に、未保護の書き込み経路2か所を追加保護。
+// assertGASWriteEnabled_ は常に例外を発生させます。
+// 本ファイルはGoogle Apps Script上では未実行・未検証です。
+// ============================================================
+
+
+
+function myFirstGAS() {
+  // 学習用のため実行を無効化
+  console.log("myFirstGASは無効化されています");
+  return;
+}
+
+
+
+
+function createHeaders() {
+  // 学習用のため実行を無効化
+  console.log("createHeadersは無効化されています");
+  return;
+}
+
+
+
+
+function createApplicantTable() {
+  // 学習用のため実行を無効化
+  console.log("createApplicantTableは無効化されています");
+  return;
+}
+
+
+
+ 
+function addApplicant() {
+  // 学習用のため実行を無効化
+  console.log("addApplicantは無効化されています");
+  return;
+}
+
+
+
+function readApplicants() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+
+  const data = sheet.getRange("A1:D4").getValues();
+
+  console.log(data);
+  console.log("1人目の氏名：" + data[1][1]);
+}
+
+
+function listApplicants() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) {
+    console.log("表示対象の応募者データがありません");
+    return;
+  }
+  const data = sheet.getRange(1, 1, lastRow, 4).getValues();
+
+  for (let i = 1; i < data.length; i++) {
+    console.log(data[i][1]);
+  }
+}
+
+
+function findUnprocessedApplicants() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) {
+    console.log("表示対象の応募者データがありません");
+    return;
+  }
+  const data = sheet.getRange(1, 1, lastRow, 4).getValues();
+
+  for (let i = 1; i < data.length; i++) {
+    const name = data[i][1];
+    const status = data[i][3];
+
+    if (status === "未対応") {
+      console.log("未対応の応募者：" + name);
+    }
+  }
+}
+
+
+
+function updateApplicantStatus() {
+  // 学習用のため実行を無効化
+  console.log("updateApplicantStatusは無効化されています");
+  return;
+}
+
+
+
+function addApplicantWithoutDuplicate() {
+  assertGASWriteEnabled_("addApplicantWithoutDuplicate");
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+
+ 
+const applicant = [
+  "2026/11/12",
+  "山本健太",
+  "yamamoto@example.com",
+  "未対応"
+];
+
+
+  const newEmail = applicant[2];
+  const lastRow = sheet.getLastRow();
+
+  let isDuplicate = false;
+
+  if (lastRow >= 2) {
+    const data = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+
+    for (let i = 0; i < data.length; i++) {
+      const existingEmail = data[i][2];
+
+      if (existingEmail === newEmail) {
+        isDuplicate = true;
+        break;
+      }
+    }
+  }
+
+  if (!isDuplicate) {
+    sheet.appendRow(applicant);
+    console.log("新しい応募者を追加しました");
+  } else {
+    console.log("登録済みのため追加しませんでした");
+  }
+}
+
+
+function searchApplicantByNameLegacy() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+
+  const searchName = "山本健太";
+  const lastRow = sheet.getLastRow();
+
+  let isFound = false;
+
+  if (lastRow >= 2) {
+    const data = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+
+    for (let i = 0; i < data.length; i++) {
+      const name = data[i][1];
+
+      if (name === searchName) {
+        const email = data[i][2];
+        const status = data[i][3];
+
+        console.log("氏名：" + name);
+        console.log("メールアドレス：" + email);
+        console.log("対応状況：" + status);
+
+        isFound = true;
+        break;
+      }
+    }
+  }
+
+  if (!isFound) {
+    console.log("該当する応募者は見つかりませんでした");
+  }
+}
+
+
+function searchApplicantByName() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+
+  const searchName = "山本健太";
+  const lastRow = sheet.getLastRow();
+
+  let isFound = false;
+
+  if (lastRow >= 2) {
+    const data = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+
+    for (let i = 0; i < data.length; i++) {
+      const name = data[i][1];
+
+      if (name === searchName) {
+        const email = data[i][2];
+        const status = data[i][3];
+
+        console.log("氏名：" + name);
+        console.log("メールアドレス：" + email);
+        console.log("対応状況：" + status);
+
+        isFound = true;
+        break;
+      }
+    }
+  }
+
+  if (!isFound) {
+    console.log("該当する応募者は見つかりませんでした");
+  }
+}
+
+
+function readGmailTest() {
+  const threads = GmailApp.search('subject:"GAS学習テスト"', 0, 1);
+
+  if (threads.length === 0) {
+    console.log("メールが見つかりませんでした");
+    return;
+  }
+
+  const messages = threads[0].getMessages();
+  const message = messages[messages.length - 1];
+
+  const subject = message.getSubject();
+  const sender = message.getFrom();
+  const body = message.getPlainBody();
+
+  console.log("件名：" + subject);
+  console.log("送信者：" + sender);
+  console.log("本文：" + body);
+}
+
+
+function saveGmailWithoutDuplicate() {
+  assertGASWriteEnabled_("saveGmailWithoutDuplicate");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("メール履歴");
+
+  if (sheet === null) {
+    console.log("メール履歴シートが見つかりません");
+    return;
+  }
+
+  const threads = GmailApp.search('subject:"GAS学習テスト"', 0, 1);
+
+  if (threads.length === 0) {
+    console.log("メールが見つかりません");
+    return;
+  }
+
+  const messages = threads[0].getMessages();
+  const message = messages[messages.length - 1];
+
+  const mailId = message.getId();
+  const lastRow = sheet.getLastRow();
+
+  let isDuplicate = false;
+
+  if (lastRow >= 2) {
+    const existingIds = sheet.getRange(2, 5, lastRow - 1, 1).getValues();
+
+    for (let i = 0; i < existingIds.length; i++) {
+      if (existingIds[i][0] === mailId) {
+        isDuplicate = true;
+        break;
+      }
+    }
+  }
+
+  if (!isDuplicate) {
+    const mailData = [
+      message.getDate(),
+      message.getSubject(),
+      message.getFrom(),
+      message.getPlainBody(),
+      mailId
+    ];
+
+    sheet.appendRow(mailData);
+    console.log("新しいメールを転記しました");
+  } else {
+    console.log("転記済みのため追加しませんでした");
+  }
+}
+
+
+function saveMultipleGmails() {
+  assertGASWriteEnabled_("saveMultipleGmails");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("メール履歴");
+
+  if (sheet === null) {
+    console.log("メール履歴シートが見つかりません");
+    return;
+  }
+
+  const threads = GmailApp.search('subject:"GAS学習テスト"', 0, 10);
+
+console.log("検索されたスレッド数：" + threads.length);
+
+  const lastRow = sheet.getLastRow();
+  const registeredIds = new Set();
+
+  if (lastRow >= 2) {
+    const existingIds = sheet.getRange(2, 5, lastRow - 1, 1).getValues();
+
+    for (let i = 0; i < existingIds.length; i++) {
+      registeredIds.add(String(existingIds[i][0]));
+    }
+  }
+
+  let addedCount = 0;
+
+  for (let i = 0; i < threads.length; i++) {
+    const messages = threads[i].getMessages();
+
+    console.log("スレッド内のメール数：" + messages.length);
+
+    for (let j = 0; j < messages.length; j++) {
+      const message = messages[j];
+      const mailId = message.getId();
+
+      if (registeredIds.has(mailId)) {
+        continue;
+      }
+
+      const mailData = [
+        message.getDate(),
+        message.getSubject(),
+        message.getFrom(),
+        message.getPlainBody(),
+        mailId
+      ];
+
+      sheet.appendRow(mailData);
+      registeredIds.add(mailId);
+      addedCount++;
+    }
+  }
+
+  console.log(addedCount + "通のメールを追加しました");
+}
+
+
+function extractApplicantInfo() {
+  const body = `新しい応募がありました。
+
+氏名：田中太郎
+メールアドレス：tanaka@example.com
+応募職種：製造スタッフ`;
+
+  const nameMatch = body.match(/氏名：(.+)/);
+  const emailMatch = body.match(/メールアドレス：(.+)/);
+  const jobMatch = body.match(/応募職種：(.+)/);
+
+  const name = nameMatch ? nameMatch[1].trim() : "";
+  const email = emailMatch ? emailMatch[1].trim() : "";
+  const job = jobMatch ? jobMatch[1].trim() : "";
+
+  console.log("氏名：" + name);
+  console.log("メールアドレス：" + email);
+  console.log("応募職種：" + job);
+}
+
+
+function registerApplicantFromGmail() {
+  assertGASWriteEnabled_("registerApplicantFromGmail");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("応募者管理_実践");
+
+  if (sheet === null) {
+    console.log("応募者管理シートが見つかりません");
+    return;
+  }
+
+  const threads = GmailApp.search('subject:"GAS応募通知テスト"', 0, 1);
+
+  if (threads.length === 0) {
+    console.log("応募通知メールが見つかりません");
+    return;
+  }
+
+  const messages = threads[0].getMessages();
+  const message = messages[messages.length - 1];
+  const body = message.getPlainBody();
+
+  const nameMatch = body.match(/氏名：(.+)/);
+  const emailMatch = body.match(/メールアドレス：(.+)/);
+  const jobMatch = body.match(/応募職種：(.+)/);
+
+  if (!nameMatch || !emailMatch || !jobMatch) {
+    console.log("応募者情報を正しく取得できませんでした");
+    return;
+  }
+
+  const name = nameMatch[1].trim();
+  const email = emailMatch[1].trim();
+  const job = jobMatch[1].trim();
+
+  const lastRow = sheet.getLastRow();
+  let isDuplicate = false;
+
+  if (lastRow >= 2) {
+    const data = sheet.getRange(2, 3, lastRow - 1, 1).getValues();
+
+    for (let i = 0; i < data.length; i++) {
+      if (String(data[i][0]).trim().toLowerCase() === email.toLowerCase()) {
+        isDuplicate = true;
+        break;
+      }
+    }
+  }
+
+  if (isDuplicate) {
+    console.log("登録済みの応募者です");
+    return;
+  }
+
+  const applicantData = [
+    message.getDate(),
+    name,
+    email,
+    job,
+    "未対応"
+  ];
+
+  sheet.appendRow(applicantData);
+
+  console.log("応募者を登録しました：" + name);
+}
+
+
+function registerMultipleApplicants() {
+  assertGASWriteEnabled_("registerMultipleApplicants");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("応募者管理_実践");
+
+  if (sheet === null) {
+    console.log("応募者管理シートが見つかりません");
+    return;
+  }
+
+  const threads = GmailApp.search('subject:"GAS応募通知テスト"', 0, 10);
+
+  const lastRow = sheet.getLastRow();
+  const registeredEmails = new Set();
+
+  if (lastRow >= 2) {
+    const data = sheet.getRange(2, 3, lastRow - 1, 1).getValues();
+
+    for (let i = 0; i < data.length; i++) {
+      const email = String(data[i][0]).trim().toLowerCase();
+      if (email !== "") {
+        registeredEmails.add(email);
+      }
+    }
+  }
+
+  let addedCount = 0;
+  let skippedCount = 0;
+
+  for (let i = 0; i < threads.length; i++) {
+    const messages = threads[i].getMessages();
+
+    for (let j = 0; j < messages.length; j++) {
+      const message = messages[j];
+      const body = message.getPlainBody();
+
+      const nameMatch = body.match(/氏名：(.+)/);
+      const emailMatch = body.match(/メールアドレス：(.+)/);
+      const jobMatch = body.match(/応募職種：(.+)/);
+
+      if (!nameMatch || !emailMatch || !jobMatch) {
+        skippedCount++;
+        continue;
+      }
+
+      const name = nameMatch[1].trim();
+      const email = emailMatch[1].trim().toLowerCase();
+      const job = jobMatch[1].trim();
+
+      if (name === "" || email === "" || job === "") {
+        skippedCount++;
+        continue;
+      }
+
+      if (registeredEmails.has(email)) {
+        skippedCount++;
+        continue;
+      }
+
+      const applicantData = [
+        message.getDate(),
+        name,
+        email,
+        job,
+        "未対応"
+      ];
+
+      sheet.appendRow(applicantData);
+      registeredEmails.add(email);
+      addedCount++;
+    }
+  }
+
+  console.log("新規登録：" + addedCount + "件");
+  console.log("登録を見送った件数：" + skippedCount + "件");
+}
+
+
+function sendApplicationConfirmationTest() {
+  assertGASWriteEnabled_("sendApplicationConfirmationTest");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("応募者管理_実践");
+
+  if (sheet === null) {
+    console.log("応募者管理シートが見つかりません");
+    return;
+  }
+
+  const testEmail = Session.getEffectiveUser().getEmail();
+
+  if (testEmail === "") {
+    console.log("テスト送信先を取得できませんでした");
+    return;
+  }
+
+  const name = sheet.getRange("B2").getValue();
+  const job = sheet.getRange("D2").getValue();
+
+  const subject = "【採用受付】ご応募ありがとうございます（GAS学習テスト）";
+
+  const body = `${name} 様
+
+この度は、${job}の求人に
+ご応募いただき、ありがとうございます。
+
+ご応募を受け付けました。
+
+今後の選考については、
+担当者より改めてご連絡いたします。
+
+よろしくお願いいたします。
+
+採用担当
+※このメールはGAS学習用のテストです。`;
+
+  console.log("送信先：" + testEmail);
+  console.log("件名：" + subject);
+  console.log("本文：\n" + body);
+
+  GmailApp.sendEmail(testEmail, subject, body);
+
+  console.log("テストメールを送信しました");
+}
+
+
+function sendConfirmationWithoutDuplicate() {
+  assertGASWriteEnabled_("sendConfirmationWithoutDuplicate");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("応募者管理_実践");
+
+  if (sheet === null) {
+    console.log("応募者管理シートが見つかりません");
+    return;
+  }
+
+  const testEmail = Session.getEffectiveUser().getEmail();
+
+  if (testEmail === "") {
+    console.log("テスト送信先を取得できませんでした");
+    return;
+  }
+
+  const name = String(sheet.getRange("B2").getValue()).trim();
+  const job = String(sheet.getRange("D2").getValue()).trim();
+  const status = String(sheet.getRange("E2").getValue()).trim();
+
+  if (status !== "未対応") {
+    console.log("送信対象ではありません：" + status);
+    return;
+  }
+
+  if (name === "" || job === "") {
+    console.log("応募者情報が不足しています");
+    return;
+  }
+
+  const subject = "【採用受付】ご応募ありがとうございます（GAS学習テスト）";
+
+  const body = `${name} 様
+
+この度は、${job}の求人に
+ご応募いただき、ありがとうございます。
+
+ご応募を受け付けました。
+
+今後の選考については、
+担当者より改めてご連絡いたします。
+
+よろしくお願いいたします。
+
+採用担当
+※このメールはGAS学習用のテストです。`;
+
+  try {
+    GmailApp.sendEmail(testEmail, subject, body);
+
+    sheet.getRange("E2").setValue("受付メール送信済み");
+
+    console.log("受付メールを送信しました：" + name);
+    console.log("対応状況を更新しました");
+
+  } catch (error) {
+    console.log("送信処理でエラーが発生しました：" + error.message);
+  }
+}
+
+
+function sendMultipleConfirmationsTest() {
+  assertGASWriteEnabled_("sendMultipleConfirmationsTest");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("応募者管理_実践");
+
+  if (sheet === null) {
+    console.log("応募者管理シートが見つかりません");
+    return;
+  }
+
+  const testEmail = Session.getEffectiveUser().getEmail();
+
+  if (testEmail === "") {
+    console.log("テスト送信先を取得できませんでした");
+    return;
+  }
+
+  const lastRow = sheet.getLastRow();
+
+  if (lastRow < 2) {
+    console.log("応募者が登録されていません");
+    return;
+  }
+
+  const data = sheet.getRange(2, 1, lastRow - 1, 5).getValues();
+
+  let sentCount = 0;
+  let skippedCount = 0;
+  let errorCount = 0;
+
+  for (let i = 0; i < data.length; i++) {
+    const name = String(data[i][1]).trim();
+    const job = String(data[i][3]).trim();
+    const status = String(data[i][4]).trim();
+
+    if (status !== "未対応") {
+      skippedCount++;
+      continue;
+    }
+
+    if (name === "" || job === "") {
+      console.log("応募者情報が不足しています：行" + (i + 2));
+      errorCount++;
+      continue;
+    }
+
+    const subject = "【採用受付】ご応募ありがとうございます（GAS学習テスト）";
+
+    const body = `${name} 様
+
+この度は、${job}の求人に
+ご応募いただき、ありがとうございます。
+
+ご応募を受け付けました。
+
+今後の選考については、
+担当者より改めてご連絡いたします。
+
+よろしくお願いいたします。
+
+採用担当
+※このメールはGAS学習用のテストです。`;
+
+    try {
+      GmailApp.sendEmail(testEmail, subject, body);
+
+      sheet.getRange(i + 2, 5).setValue("受付メール送信済み");
+
+      sentCount++;
+
+      console.log("送信・更新完了：" + name);
+
+    } catch (error) {
+      errorCount++;
+      console.log("処理エラー：" + name + " / " + error.message);
+    }
+  }
+
+  console.log("送信・更新完了：" + sentCount + "件");
+  console.log("対象外：" + skippedCount + "件");
+  console.log("エラー：" + errorCount + "件");
+}
+
+
+function triggerTest() {
+  assertGASWriteEnabled_("triggerTest");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("トリガーテスト");
+
+  if (sheet === null) {
+    console.log("トリガーテストシートが見つかりません");
+    return;
+  }
+
+  const now = new Date();
+
+  sheet.appendRow([
+    now,
+    "自動実行成功"
+  ]);
+
+  console.log("トリガー実行：" + now);
+}
+
+
+function runRecruitmentWorkflow() {
+  assertGASWriteEnabled_("runRecruitmentWorkflow");
+  console.log("応募受付の一括処理を開始します");
+
+  registerMultipleApplicants();
+
+  console.log("応募者の登録処理が終了しました");
+
+  sendMultipleConfirmationsTest();
+
+  console.log("応募受付の一括処理が終了しました");
+}
+
+
+function recordEmailHistory(name, applicantEmail, recipientEmail, result, errorMessage) {
+  assertGASWriteEnabled_("recordEmailHistory");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("送信履歴");
+
+  if (sheet === null) {
+    throw new Error("送信履歴シートが見つかりません");
+  }
+
+  const now = new Date();
+
+  sheet.appendRow([
+    now,
+    name,
+    applicantEmail,
+    recipientEmail,
+    result,
+    errorMessage
+  ]);
+
+  console.log("送信履歴を記録しました：" + name);
+}
+
+
+function testRecordEmailHistory() {
+  assertGASWriteEnabled_("testRecordEmailHistory");
+  recordEmailHistory(
+    "小林拓也",
+    "kobayashi@example.com",
+    "test@example.com",
+    "テスト記録",
+    ""
+  );
+}
+
+
+function sendConfirmationWithHistoryTest() {
+  assertGASWriteEnabled_("sendConfirmationWithHistoryTest");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("応募者管理_実践");
+
+  if (sheet === null) {
+    console.log("応募者管理シートが見つかりません");
+    return;
+  }
+
+  const data = sheet.getDataRange().getValues();
+  const testEmail = Session.getEffectiveUser().getEmail();
+
+  if (!testEmail) {
+    console.log("テスト送信先を取得できませんでした");
+    return;
+  }
+
+  for (let i = 1; i < data.length; i++) {
+    const name = String(data[i][1]).trim();
+    const applicantEmail = String(data[i][2]).trim();
+    const job = String(data[i][3]).trim();
+    const status = String(data[i][4]).trim();
+
+    if (status !== "未対応") {
+      continue;
+    }
+
+    if (!name || !applicantEmail || !job) {
+      console.log("応募者情報が不足しています：行" + (i + 1));
+      continue;
+    }
+
+    const subject = "【採用受付】ご応募ありがとうございます（履歴テスト）";
+
+    const body = `${name} 様
+
+この度は、${job}の求人に
+ご応募いただき、ありがとうございます。
+
+ご応募を受け付けました。
+
+今後の選考については、
+担当者より改めてご連絡いたします。
+
+採用担当
+※このメールはGAS学習用のテストです。`;
+
+    try {
+      GmailApp.sendEmail(testEmail, subject, body);
+
+    } catch (error) {
+      console.log("メール送信エラー：" + error.message);
+
+      recordEmailHistory(
+        name,
+        applicantEmail,
+        testEmail,
+        "送信失敗",
+        error.message
+      );
+
+      continue;
+    }
+
+    // メール送信に成功した場合
+    // 先にステータスを「要確認」に変更する
+    sheet.getRange(i + 1, 5).setValue("要確認");
+
+    // 送信履歴を記録する
+    recordEmailHistory(
+      name,
+      applicantEmail,
+      testEmail,
+      "送信成功",
+      ""
+    );
+
+    // 履歴記録まで完了したら送信済みにする
+    sheet.getRange(i + 1, 5).setValue("受付メール送信済み");
+
+    console.log("送信・履歴記録完了：" + name);
+  }
+}
+
+
+function testSafeStatusManagement() {
+  assertGASWriteEnabled_("testSafeStatusManagement");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("応募者管理_実践");
+
+  if (sheet === null) {
+    console.log("応募者管理シートが見つかりません");
+    return;
+  }
+
+  const data = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < data.length; i++) {
+    const name = String(data[i][1]).trim();
+    const email = String(data[i][2]).trim();
+    const status = String(data[i][4]).trim();
+
+    // 今回は鈴木健太さんだけを対象にする
+    if (email !== "suzuki@example.com") {
+      continue;
+    }
+
+    // 未対応以外は処理しない
+    if (status !== "未対応") {
+      console.log("処理対象外：" + name + " / " + status);
+      continue;
+    }
+
+    const rowNumber = i + 1;
+
+    // メール送信前に状態を変更
+    sheet.getRange(rowNumber, 5).setValue("送信処理中");
+    SpreadsheetApp.flush();
+
+    console.log("送信処理中に変更：" + name);
+
+    try {
+      // 実際のメール送信は行わない
+      // GmailApp.sendEmail(...) は使用しない
+
+      // テスト用に意図的なエラーを発生させる
+      throw new Error("テスト用：メール送信処理で障害が発生");
+
+    } catch (error) {
+      sheet.getRange(rowNumber, 5).setValue("要確認");
+
+      console.log("エラー発生：" + error.message);
+      console.log("ステータスを要確認に変更しました");
+    }
+
+    return;
+  }
+}
+
+
+function testLockService() {
+  const lock = LockService.getScriptLock();
+
+  const acquired = lock.tryLock(1000);
+
+  if (!acquired) {
+    console.log("別の処理が実行中のため終了します");
+    return;
+  }
+
+  try {
+    console.log("ロックを取得しました");
+    console.log("処理を開始します");
+
+    Utilities.sleep(3000);
+
+    console.log("処理が完了しました");
+
+  } catch (error) {
+    console.log("エラー：" + error.message);
+
+  } finally {
+    lock.releaseLock();
+    console.log("ロックを解放しました");
+  }
+}
+
+
+function runRecruitmentWorkflowWithLock() {
+  assertGASWriteEnabled_("runRecruitmentWorkflowWithLock");
+  const lock = LockService.getScriptLock();
+
+  const acquired = lock.tryLock(1000);
+
+  if (!acquired) {
+    console.log("別の処理が実行中のため終了します");
+    return;
+  }
+
+  try {
+    console.log("ロックを取得しました");
+    console.log("応募受付の一括処理を開始します");
+
+    // STEP1：応募者を登録
+    registerMultipleApplicants();
+
+    console.log("応募者登録処理が終了しました");
+
+    // STEP2：受付メールをテスト送信
+    sendMultipleConfirmationsTest();
+
+    console.log("受付メール送信処理が終了しました");
+    console.log("応募受付の一括処理が終了しました");
+
+  } catch (error) {
+    console.log("ワークフローエラー：" + error.message);
+
+  } finally {
+    lock.releaseLock();
+    console.log("ロックを解放しました");
+  }
+}
+
+
+function testIntegratedSafeWorkflow() {
+  assertGASWriteEnabled_("testIntegratedSafeWorkflow");
+  const lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(1000)) {
+    console.log("別の処理が実行中のため終了します");
+    return;
+  }
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName("応募者管理_実践");
+
+    if (sheet === null) {
+      throw new Error("応募者管理シートが見つかりません");
+    }
+
+    const data = sheet.getDataRange().getValues();
+
+    for (let i = 1; i < data.length; i++) {
+      const name = String(data[i][1]).trim();
+      const email = String(data[i][2]).trim();
+      const status = String(data[i][4]).trim();
+
+      // 今回は伊藤大輔さんだけを対象にする
+      if (email !== "ito@example.com") {
+        continue;
+      }
+
+      if (status !== "未対応") {
+        console.log("処理対象外：" + name + " / " + status);
+        return;
+      }
+
+      const rowNumber = i + 1;
+
+      // メール送信前の状態を保存
+      sheet.getRange(rowNumber, 5).setValue("送信処理中");
+      SpreadsheetApp.flush();
+
+      console.log("送信処理中に変更：" + name);
+
+      // 今回はメールを送らず、成功したと仮定する
+      console.log("テスト：メール送信成功を想定");
+
+      // テスト結果を送信履歴に記録
+      recordEmailHistory(
+        name,
+        email,
+        "テスト送信なし",
+        "送信成功シミュレーション",
+        ""
+      );
+
+      // 送信済みと誤認しないよう、テスト完了にする
+      sheet.getRange(rowNumber, 5).setValue("テスト完了");
+
+      console.log("統合テスト完了：" + name);
+      return;
+    }
+
+    console.log("対象応募者が見つかりません");
+
+  } catch (error) {
+    console.log("統合テストエラー：" + error.message);
+
+  } finally {
+    lock.releaseLock();
+    console.log("ロックを解放しました");
+  }
+}
+
+
+function testIntegratedErrorRecovery() {
+  assertGASWriteEnabled_("testIntegratedErrorRecovery");
+  const lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(1000)) {
+    console.log("別の処理が実行中のため終了します");
+    return;
+  }
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName("応募者管理_実践");
+
+    if (sheet === null) {
+      throw new Error("応募者管理シートが見つかりません");
+    }
+
+    const data = sheet.getDataRange().getValues();
+
+    for (let i = 1; i < data.length; i++) {
+      const name = String(data[i][1]).trim();
+      const email = String(data[i][2]).trim();
+      const status = String(data[i][4]).trim();
+
+      // 今回は渡辺直樹さんだけを対象にする
+      if (email !== "watanabe@example.com") {
+        continue;
+      }
+
+      if (status !== "未対応") {
+        console.log("処理対象外：" + name + " / " + status);
+        return;
+      }
+
+      const rowNumber = i + 1;
+
+      // 処理開始前にステータスを更新
+      sheet.getRange(rowNumber, 5).setValue("送信処理中");
+      SpreadsheetApp.flush();
+
+      console.log("送信処理中に変更：" + name);
+
+      try {
+        // 実際のメール送信は行わない
+        throw new Error("テスト用：送信処理でエラーが発生");
+
+      } catch (error) {
+        console.log("処理エラー：" + error.message);
+
+        // 自動再送を防ぐため要確認にする
+        sheet.getRange(rowNumber, 5).setValue("要確認");
+
+        // エラー履歴を記録
+        recordEmailHistory(
+          name,
+          email,
+          "テスト送信なし",
+          "送信エラーシミュレーション",
+          error.message
+        );
+
+        console.log("要確認への変更と履歴記録が完了しました");
+      }
+
+      return;
+    }
+
+    console.log("対象応募者が見つかりません");
+
+  } catch (error) {
+    console.log("統合処理エラー：" + error.message);
+
+  } finally {
+    lock.releaseLock();
+    console.log("ロックを解放しました");
+  }
+}
+
+
+function testApplicantRecovery() {
+  assertGASWriteEnabled_("testApplicantRecovery");
+  const lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(1000)) {
+    console.log("別の処理が実行中のため終了します");
+    return;
+  }
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName("応募者管理_実践");
+
+    if (sheet === null) {
+      throw new Error("応募者管理シートが見つかりません");
+    }
+
+    const data = sheet.getDataRange().getValues();
+
+    for (let i = 1; i < data.length; i++) {
+      const name = String(data[i][1]).trim();
+      const email = String(data[i][2]).trim();
+      const status = String(data[i][4]).trim();
+
+      // 渡辺直樹さんだけを対象にする
+      if (email !== "watanabe@example.com") {
+        continue;
+      }
+
+      if (status !== "要確認") {
+        console.log("復旧対象外：" + name + " / " + status);
+        return;
+      }
+
+      // 今回は実際にメールを送っていないことが確定している
+      const confirmedNotSent = true;
+
+      if (!confirmedNotSent) {
+        console.log("送信結果が不明のため復旧を中止します");
+        return;
+      }
+
+      const rowNumber = i + 1;
+
+      // 再処理できる状態へ戻す
+      sheet.getRange(rowNumber, 5).setValue("未対応");
+
+      console.log("復旧完了：" + name);
+      console.log("ステータスを未対応に戻しました");
+      console.log("※メールの送信は行っていません");
+
+      return;
+    }
+
+    console.log("対象応募者が見つかりません");
+
+  } catch (error) {
+    console.log("復旧処理エラー：" + error.message);
+
+  } finally {
+    lock.releaseLock();
+    console.log("ロックを解放しました");
+  }
+}
+
+
+function recordRecoveryHistory(
+  name,
+  email,
+  oldStatus,
+  newStatus,
+  reason
+) {
+  assertGASWriteEnabled_("recordRecoveryHistory");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("復旧履歴");
+
+  if (sheet === null) {
+    throw new Error("復旧履歴シートが見つかりません");
+  }
+
+  const now = new Date();
+
+  // 実行者のメールアドレスを取得する
+  const operatorEmail =
+    Session.getActiveUser().getEmail() || "取得不可";
+
+  // 復旧履歴を追加する
+  sheet.appendRow([
+    now,
+    name,
+    email,
+    oldStatus,
+    newStatus,
+    reason,
+    operatorEmail
+  ]);
+
+  console.log("復旧履歴を記録しました：" + name);
+}
+
+
+function testRecordRecoveryHistory() {
+  assertGASWriteEnabled_("testRecordRecoveryHistory");
+  recordRecoveryHistory(
+    "渡辺直樹",
+    "watanabe@example.com",
+    "要確認",
+    "未対応",
+    "学習用：送信していないことを確認した復旧テスト"
+  );
+
+  console.log("復旧履歴のテストが完了しました");
+}
+
+
+function testRecoveryWithAuditLog() {
+  assertGASWriteEnabled_("testRecoveryWithAuditLog");
+  const lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(1000)) {
+    console.log("別の処理が実行中のため終了します");
+    return;
+  }
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName("応募者管理_実践");
+    const historySheet = ss.getSheetByName("復旧履歴");
+
+    if (sheet === null || historySheet === null) {
+      throw new Error("必要なシートが見つかりません");
+    }
+
+    const data = sheet.getDataRange().getValues();
+
+    for (let i = 1; i < data.length; i++) {
+      const name = String(data[i][1]).trim();
+      const email = String(data[i][2]).trim();
+      const status = String(data[i][4]).trim();
+
+      // 今回は加藤美咲さんだけを対象にする
+      if (email !== "kato@example.com") {
+        continue;
+      }
+
+      // 要確認以外は復旧しない
+      if (status !== "要確認") {
+        console.log("復旧対象外：" + name + " / " + status);
+        return;
+      }
+
+      const rowNumber = i + 1;
+      const newStatus = "未対応";
+
+      // テスト用の復旧理由
+      const reason =
+        "学習用：メール未送信が確定している架空データの復旧";
+
+      // 先に履歴を記録する
+      recordRecoveryHistory(
+        name,
+        email,
+        status,
+        newStatus,
+        reason
+      );
+
+      // 履歴記録に成功したらステータスを変更
+      sheet.getRange(rowNumber, 5).setValue(newStatus);
+      SpreadsheetApp.flush();
+
+      console.log("復旧完了：" + name);
+      console.log(status + " → " + newStatus);
+
+      return;
+    }
+
+    console.log("対象応募者が見つかりません");
+
+  } catch (error) {
+    console.log("復旧処理エラー：" + error.message);
+
+  } finally {
+    lock.releaseLock();
+    console.log("ロックを解放しました");
+  }
+}
+
+
+function testRecoveryHistoryFailure() {
+  // 安全対策：検証中はシート変更を禁止
+  assertGASWriteEnabled_("testRecoveryHistoryFailure");
+  const lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(1000)) {
+    console.log("別の処理が実行中のため終了します");
+    return;
+  }
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName("応募者管理_実践");
+
+    if (sheet === null) {
+      throw new Error("応募者管理シートが見つかりません");
+    }
+
+    const data = sheet.getDataRange().getValues();
+
+    for (let i = 1; i < data.length; i++) {
+      const name = String(data[i][1]).trim();
+      const email = String(data[i][2]).trim();
+      const status = String(data[i][4]).trim();
+
+      // 今回は山本翔太さんだけを対象にする
+      if (email !== "yamamoto@example.com") {
+        continue;
+      }
+
+      if (status !== "要確認") {
+        console.log("復旧対象外：" + name + " / " + status);
+        return;
+      }
+
+      const rowNumber = i + 1;
+
+      try {
+        // 履歴記録の失敗を再現する
+        throw new Error("テスト用：復旧履歴の記録に失敗");
+
+        // エラーが発生したため、以下は実行されない
+        sheet.getRange(rowNumber, 5).setValue("未対応");
+
+      } catch (error) {
+        console.log("履歴記録エラー：" + error.message);
+        console.log("ステータス変更を中止しました");
+      }
+
+      const currentStatus =
+        sheet.getRange(rowNumber, 5).getValue();
+
+      console.log("現在のステータス：" + currentStatus);
+
+      return;
+    }
+
+    console.log("対象応募者が見つかりません");
+
+  } catch (error) {
+    console.log("復旧テストエラー：" + error.message);
+
+  } finally {
+    lock.releaseLock();
+    console.log("ロックを解放しました");
+  }
+}
+
+
+function testRecoveryUpdateFailure() {
+  assertGASWriteEnabled_("testRecoveryUpdateFailure");
+  const lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(1000)) {
+    console.log("別の処理が実行中のため終了します");
+    return;
+  }
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const applicantSheet =
+      ss.getSheetByName("応募者管理_実践");
+    const historySheet =
+      ss.getSheetByName("復旧履歴");
+
+    if (!applicantSheet || !historySheet) {
+      throw new Error("必要なシートが見つかりません");
+    }
+
+    const data = applicantSheet.getDataRange().getValues();
+
+    for (let i = 1; i < data.length; i++) {
+      const name = String(data[i][1]).trim();
+      const email = String(data[i][2]).trim();
+      const status = String(data[i][4]).trim();
+
+      if (email !== "tamura@example.com") {
+        continue;
+      }
+
+      if (status !== "要確認") {
+        console.log("復旧対象外：" + name);
+        return;
+      }
+
+      // 同じテスト履歴が存在する場合は再実行しない
+      const historyData = historySheet.getDataRange().getValues();
+
+      for (let j = 1; j < historyData.length; j++) {
+        const historyEmail =
+          String(historyData[j][2]).trim();
+        const historyReason =
+          String(historyData[j][5]).trim();
+
+        if (
+          historyEmail === email &&
+          historyReason === "学習用：更新失敗テスト"
+        ) {
+          console.log("テスト履歴が存在するため処理を中止");
+          return;
+        }
+      }
+
+      // 復旧履歴を「変更予定」で追加
+      const historyRow = historySheet.getLastRow() + 1;
+
+      historySheet.appendRow([
+        new Date(),
+        name,
+        email,
+        "要確認",
+        "未対応",
+        "学習用：更新失敗テスト",
+        Session.getActiveUser().getEmail() || "取得不可",
+        "変更予定"
+      ]);
+
+      SpreadsheetApp.flush();
+
+      console.log("復旧履歴を変更予定で記録しました");
+
+      try {
+        // ステータス更新失敗を再現
+        throw new Error("テスト用：ステータス更新に失敗");
+
+      } catch (error) {
+        console.log("更新エラー：" + error.message);
+
+        // 復旧履歴の処理状態を更新
+        historySheet.getRange(historyRow, 8)
+          .setValue("変更失敗");
+
+        console.log("復旧履歴を変更失敗に更新しました");
+      }
+
+      const currentStatus =
+        applicantSheet.getRange(i + 1, 5).getValue();
+
+      console.log("現在のステータス：" + currentStatus);
+
+      return;
+    }
+
+    console.log("対象応募者が見つかりません");
+
+  } catch (error) {
+    console.log("復旧処理エラー：" + error.message);
+
+  } finally {
+    lock.releaseLock();
+    console.log("ロックを解放しました");
+  }
+}
+
+
+function checkRecoveryConsistency() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  const applicantSheet =
+    ss.getSheetByName("応募者管理_実践");
+
+  const historySheet =
+    ss.getSheetByName("復旧履歴");
+
+  if (!applicantSheet || !historySheet) {
+    console.log("必要なシートが見つかりません");
+    return;
+  }
+
+  const applicants =
+    applicantSheet.getDataRange().getValues();
+
+  const histories =
+    historySheet.getDataRange().getValues();
+
+  // 今回は田村健一さんだけをチェック
+  const targetEmail = "tamura@example.com";
+
+  let currentStatus = "";
+  let historyStatus = "";
+
+  // 応募者管理シートから現在の状態を取得
+  for (let i = 1; i < applicants.length; i++) {
+    const email = String(applicants[i][2]).trim();
+
+    if (email === targetEmail) {
+      currentStatus = String(applicants[i][4]).trim();
+      break;
+    }
+  }
+
+  // 復旧履歴から今回のテスト記録を取得
+  for (let j = 1; j < histories.length; j++) {
+    const email = String(histories[j][2]).trim();
+    const reason = String(histories[j][5]).trim();
+
+    if (
+      email === targetEmail &&
+      reason === "学習用：更新失敗テスト"
+    ) {
+      historyStatus = String(histories[j][7]).trim();
+      break;
+    }
+  }
+
+  if (!currentStatus || !historyStatus) {
+    console.log("照合に必要なデータが見つかりません");
+    return;
+  }
+
+  console.log("応募者ステータス：" + currentStatus);
+  console.log("復旧履歴の処理状態：" + historyStatus);
+
+  // 状態の整合性を判定
+  if (
+    historyStatus === "変更失敗" &&
+    currentStatus === "要確認"
+  ) {
+    console.log("判定：整合しています");
+
+  } else if (
+    historyStatus === "変更完了" &&
+    currentStatus === "未対応"
+  ) {
+    console.log("判定：整合しています");
+
+  } else {
+    console.log("判定：要調査");
+  }
+}
+
+
+function checkAllRecoveryConsistency() {
+  assertGASWriteEnabled_("checkAllRecoveryConsistency");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  const applicantSheet =
+    ss.getSheetByName("応募者管理_実践");
+
+  const historySheet =
+    ss.getSheetByName("復旧履歴");
+
+  const resultSheet =
+    ss.getSheetByName("整合性チェック結果");
+
+  if (!applicantSheet || !historySheet || !resultSheet) {
+    console.log("必要なシートが見つかりません");
+    return;
+  }
+
+  const applicants =
+    applicantSheet.getDataRange().getValues();
+
+  const histories =
+    historySheet.getDataRange().getValues();
+
+  const results = [];
+  const checkDate = new Date();
+
+  // 復旧履歴を1件ずつ確認する
+  for (let i = 1; i < histories.length; i++) {
+    const name = String(histories[i][1]).trim();
+    const email = String(histories[i][2]).trim().toLowerCase();
+    const expectedStatus = String(histories[i][4]).trim();
+    const historyStatus = String(histories[i][7]).trim();
+
+    // 処理状態が空欄の旧履歴は今回の判定対象外
+    if (!historyStatus) {
+      continue;
+    }
+
+    let currentStatus = "";
+    let found = false;
+
+    // 応募者管理シートから同じメールアドレスを探す
+    for (let j = 1; j < applicants.length; j++) {
+      const applicantEmail =
+        String(applicants[j][2]).trim().toLowerCase();
+
+      if (applicantEmail === email) {
+        currentStatus = String(applicants[j][4]).trim();
+        found = true;
+        break;
+      }
+    }
+
+    let result = "";
+
+    if (!found) {
+      result = "要調査：応募者が見つからない";
+
+    } else if (historyStatus === "変更失敗") {
+      if (currentStatus === "要確認") {
+        result = "整合";
+      } else {
+        result = "要調査：変更失敗後に状態が変化";
+      }
+
+    } else if (historyStatus === "変更完了") {
+      if (currentStatus === expectedStatus) {
+        result = "整合";
+      } else {
+        result = "要調査：現在の状態が異なる";
+      }
+
+    } else if (historyStatus === "変更予定") {
+      result = "要調査：変更予定のまま";
+
+    } else {
+      result = "判定対象外：未定義の処理状態";
+    }
+
+    results.push([
+      checkDate,
+      name,
+      email,
+      currentStatus,
+      expectedStatus,
+      historyStatus,
+      result
+    ]);
+  }
+
+  // 前回のチェック結果を消去する
+  const lastRow = resultSheet.getLastRow();
+
+  if (lastRow > 1) {
+    resultSheet.getRange(2, 1, lastRow - 1, 7)
+      .clearContent();
+  }
+
+  // 今回のチェック結果を書き込む
+  if (results.length > 0) {
+    resultSheet.getRange(2, 1, results.length, 7)
+      .setValues(results);
+  }
+
+  console.log("整合性チェック完了：" + results.length + "件");
+}
+
+
+function sendConsistencyAlertTest() {
+  assertGASWriteEnabled_("sendConsistencyAlertTest");
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("整合性チェック結果");
+
+  if (sheet === null) {
+    console.log("整合性チェック結果シートが見つかりません");
+    return;
+  }
+
+  const data = sheet.getDataRange().getValues();
+
+  const alertRows = [];
+
+  // 要調査の行だけを抽出する
+  for (let i = 1; i < data.length; i++) {
+    const name = String(data[i][1]).trim();
+    const email = String(data[i][2]).trim();
+    const result = String(data[i][6]).trim();
+
+    if (result.startsWith("要調査")) {
+      alertRows.push({
+        name: name,
+        email: email,
+        result: result
+      });
+    }
+  }
+
+  // 要調査が0件なら通知しない
+  if (alertRows.length === 0) {
+    console.log("要調査の応募者はいません");
+    return;
+  }
+
+  const testEmail = Session.getEffectiveUser().getEmail();
+
+  if (!testEmail) {
+    console.log("テスト送信先を取得できませんでした");
+    return;
+  }
+
+  const subject =
+    "【GAS学習テスト】応募者データの要調査アラート";
+
+  let body = "応募者データに要調査の項目が見つかりました。\n\n";
+
+  body += "要調査件数：" + alertRows.length + "件\n\n";
+
+  // メール本文に要調査の内容を追加する
+  for (let i = 0; i < alertRows.length; i++) {
+    const item = alertRows[i];
+
+    body += "応募者名：" + item.name + "\n";
+    body += "メールアドレス：" + item.email + "\n";
+    body += "判定結果：" + item.result + "\n\n";
+  }
+
+  body += "※このメールはGAS学習用のテスト通知です。";
+
+  // 今回は自分のGmailだけに送信
+  GmailApp.sendEmail(testEmail, subject, body);
+
+  console.log("アラートメールを送信しました");
+  console.log("要調査件数：" + alertRows.length + "件");
+}
+
+
+function sendAlertWithoutDuplicateTest() {
+  assertGASWriteEnabled_("sendAlertWithoutDuplicateTest");
+  const lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(1000)) {
+    console.log("別の処理が実行中のため終了します");
+    return;
+  }
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    const resultSheet =
+      ss.getSheetByName("整合性チェック結果");
+
+    const historySheet =
+      ss.getSheetByName("アラート通知履歴");
+
+    if (!resultSheet || !historySheet) {
+      throw new Error("必要なシートが見つかりません");
+    }
+
+    const testEmail = Session.getEffectiveUser().getEmail();
+
+    if (!testEmail) {
+      throw new Error("テスト送信先を取得できません");
+    }
+
+    const results = resultSheet.getDataRange().getValues();
+    const histories = historySheet.getDataRange().getValues();
+
+    // すでに通知済みのデータをSetで管理
+    const notified = new Set();
+
+    for (let i = 1; i < histories.length; i++) {
+      const email = String(histories[i][1]).trim().toLowerCase();
+      const result = String(histories[i][2]).trim();
+      const state = String(histories[i][4]).trim();
+
+      if (state === "送信済み") {
+        notified.add(email + "|" + result);
+      }
+    }
+
+    let sentCount = 0;
+    let skippedCount = 0;
+
+    for (let i = 1; i < results.length; i++) {
+      const name = String(results[i][1]).trim();
+      const email = String(results[i][2]).trim().toLowerCase();
+      const result = String(results[i][6]).trim();
+
+      if (!result.startsWith("要調査")) {
+        continue;
+      }
+
+      const key = email + "|" + result;
+
+      // 通知済みならスキップ
+      if (notified.has(key)) {
+        skippedCount++;
+        console.log("通知済みのためスキップ：" + name);
+        continue;
+      }
+
+      const subject =
+        "【GAS学習テスト】応募者データの要調査アラート";
+
+      const body = `${name} さんのデータに
+要調査の項目が見つかりました。
+
+メールアドレス：${email}
+判定結果：${result}
+
+※このメールはGAS学習用のテストです。`;
+
+      // メール送信前に処理状態を記録
+      const historyRow = historySheet.getLastRow() + 1;
+
+      historySheet.appendRow([
+        new Date(),
+        email,
+        result,
+        testEmail,
+        "送信処理中"
+      ]);
+
+      SpreadsheetApp.flush();
+
+      try {
+        GmailApp.sendEmail(testEmail, subject, body);
+
+      } catch (error) {
+        historySheet.getRange(historyRow, 5)
+          .setValue("要確認");
+
+        console.log("送信エラー：" + error.message);
+        continue;
+      }
+
+      // 送信に成功したら履歴を更新
+      historySheet.getRange(historyRow, 5)
+        .setValue("送信済み");
+
+      notified.add(key);
+
+      sentCount++;
+      console.log("アラート送信完了：" + name);
+    }
+
+    console.log("送信件数：" + sentCount);
+    console.log("スキップ件数：" + skippedCount);
+
+  } catch (error) {
+    console.log("アラート処理エラー：" + error.message);
+
+  } finally {
+    lock.releaseLock();
+    console.log("ロックを解放しました");
+  }
+}
+
+
+function testUnknownAlertStatus() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  const sheet = ss.getSheetByName("アラート通知履歴");
+
+  if (!sheet) {
+    console.log("アラート通知履歴シートが見つかりません");
+    return;
+  }
+
+  const data = sheet.getDataRange().getValues();
+
+  const targetEmail = "unknown-test@example.com";
+  const targetResult = "要調査：送信結果不明テスト";
+
+  let found = false;
+
+  // 同じ通知対象の履歴を確認する
+  for (let i = 1; i < data.length; i++) {
+    const email = String(data[i][1]).trim().toLowerCase();
+    const result = String(data[i][2]).trim();
+    const state = String(data[i][4]).trim();
+
+    if (email !== targetEmail || result !== targetResult) {
+      continue;
+    }
+
+    found = true;
+
+    console.log("通知履歴の状態：" + state);
+
+    if (state === "送信済み") {
+      console.log("判定：通知済みのため再送しない");
+
+    } else if (
+      state === "送信処理中" ||
+      state === "要確認"
+    ) {
+      console.log("判定：送信結果が不明のため再送しない");
+      console.log("管理者による確認が必要です");
+
+    } else {
+      console.log("判定：未定義の状態のため要調査");
+    }
+
+    return;
+  }
+
+  if (!found) {
+    console.log("対象の通知履歴が見つかりません");
+  }
+}
+
+
+function testSafeAlertSending() {
+  assertGASWriteEnabled_("testSafeAlertSending");
+  const lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(1000)) {
+    console.log("別の処理が実行中のため終了します");
+    return;
+  }
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    const resultSheet =
+      ss.getSheetByName("整合性チェック結果");
+
+    const historySheet =
+      ss.getSheetByName("アラート通知履歴");
+
+    if (!resultSheet || !historySheet) {
+      throw new Error("必要なシートが見つかりません");
+    }
+
+    const results = resultSheet.getDataRange().getValues();
+    const histories = historySheet.getDataRange().getValues();
+
+    // 履歴がある通知対象を管理する
+    const blocked = new Map();
+
+    for (let i = 1; i < histories.length; i++) {
+      const email = String(histories[i][1]).trim().toLowerCase();
+      const result = String(histories[i][2]).trim();
+      const state = String(histories[i][4]).trim();
+
+      if (
+        state === "送信済み" ||
+        state === "送信処理中" ||
+        state === "要確認"
+      ) {
+        const key = email + "|" + result;
+        blocked.set(key, state);
+      }
+    }
+
+    let blockedCount = 0;
+    let candidateCount = 0;
+
+    for (let i = 1; i < results.length; i++) {
+      const name = String(results[i][1]).trim();
+      const email = String(results[i][2]).trim().toLowerCase();
+      const result = String(results[i][6]).trim();
+
+     
+if (!result.startsWith("要調査")) {
+  continue;
+}
+
+// 学習用：テスト応募者1件だけを処理する
+
+if (email !== "unknown-test@example.com") {
+  continue;
+}
+
+
+const key = email + "|" + result;
+
+      if (blocked.has(key)) {
+        blockedCount++;
+
+        const state = blocked.get(key);
+
+        console.log(
+          "自動送信を停止：" + name +
+          "（履歴状態：" + state + "）"
+        );
+
+        continue;
+      }
+
+      candidateCount++;
+
+      console.log("新規通知候補：" + name);
+    }
+
+    console.log("送信停止件数：" + blockedCount);
+    console.log("新規通知候補件数：" + candidateCount);
+    console.log("※シミュレーションのためメール送信なし");
+
+  } catch (error) {
+    console.log("安全確認エラー：" + error.message);
+
+  } finally {
+    lock.releaseLock();
+    console.log("ロックを解放しました");
+  }
+}
+
+function runSafeAlertWorkflow() {
+  // 安全対策：設定値の変更だけで送信可能にならないようにする
+  assertGASWriteEnabled_("runSafeAlertWorkflow");
+  // 最初は必ずfalseでテストする
+  const ENABLE_EMAIL_SEND = false;
+
+  const lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(1000)) {
+    console.log("別の処理が実行中のため終了します");
+    return;
+  }
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    const resultSheet =
+      ss.getSheetByName("整合性チェック結果");
+
+    const historySheet =
+      ss.getSheetByName("アラート通知履歴");
+
+    if (!resultSheet || !historySheet) {
+      throw new Error("必要なシートが見つかりません");
+    }
+
+    const results = resultSheet.getDataRange().getValues();
+    const histories = historySheet.getDataRange().getValues();
+
+    const blocked = new Map();
+
+    // 過去の通知履歴を確認する
+    for (let i = 1; i < histories.length; i++) {
+      const email =
+        String(histories[i][1]).trim().toLowerCase();
+
+      const result = String(histories[i][2]).trim();
+      const state = String(histories[i][4]).trim();
+
+      const key = email + "|" + result;
+
+      if (
+        state === "送信済み" ||
+        state === "送信処理中" ||
+        state === "要確認"
+      ) {
+        // 一度でも履歴があれば送信停止
+        if (!blocked.has(key)) {
+          blocked.set(key, state);
+        }
+      }
+    }
+
+    let blockedCount = 0;
+    let candidateCount = 0;
+    let sentCount = 0;
+
+    const testEmail = Session.getEffectiveUser().getEmail();
+
+    for (let i = 1; i < results.length; i++) {
+      const name = String(results[i][1]).trim();
+      const email =
+        String(results[i][2]).trim().toLowerCase();
+
+      const result = String(results[i][6]).trim();
+
+      if (!result.startsWith("要調査")) {
+        continue;
+      }
+     
+
+      const key = email + "|" + result;
+
+      if (blocked.has(key)) {
+        blockedCount++;
+
+        console.log(
+          "送信停止：" + name +
+          "（履歴状態：" + blocked.get(key) + "）"
+        );
+
+        continue;
+      }
+
+      candidateCount++;
+
+      // 最初のテストではメール送信しない
+      if (!ENABLE_EMAIL_SEND) {
+        console.log("送信候補（テストモード）：" + name);
+        continue;
+      }
+
+      if (!testEmail) {
+        throw new Error("送信先を取得できません");
+      }
+
+      const subject =
+        "【GAS学習テスト】要調査アラート";
+
+      const body =
+        "応募者名：" + name + "\n" +
+        "メールアドレス：" + email + "\n" +
+        "判定結果：" + result + "\n\n" +
+        "※GAS学習用テスト通知です。";
+
+      // 誤って送信フラグを変更しても、全体の安全ロックで停止する。
+      assertGASWriteEnabled_("runSafeAlertWorkflow:メール送信");
+
+      const historyRow = historySheet.getLastRow() + 1;
+
+      historySheet.appendRow([
+        new Date(),
+        email,
+        result,
+        testEmail,
+        "送信処理中"
+      ]);
+
+      SpreadsheetApp.flush();
+
+      // 同じ実行内での重複も防止
+      blocked.set(key, "送信処理中");
+
+      try {
+        GmailApp.sendEmail(testEmail, subject, body);
+
+        historySheet.getRange(historyRow, 5)
+          .setValue("送信済み");
+
+        blocked.set(key, "送信済み");
+        sentCount++;
+
+        console.log("送信完了：" + name);
+
+      } catch (error) {
+        historySheet.getRange(historyRow, 5)
+          .setValue("要確認");
+
+        blocked.set(key, "要確認");
+
+        console.log("送信結果要確認：" + error.message);
+      }
+    }
+
+    console.log("送信停止件数：" + blockedCount);
+    console.log("送信候補件数：" + candidateCount);
+    console.log("送信成功件数：" + sentCount);
+
+    if (!ENABLE_EMAIL_SEND) {
+      console.log("テストモード：メール送信なし");
+    }
+
+  } catch (error) {
+    console.log("アラート処理エラー：" + error.message);
+
+  } finally {
+    lock.releaseLock();
+    console.log("ロックを解放しました");
+  }
+}
+
+
+function testAlertHistoryUpdateFailure() {
+  // 学習用：メールは送信しない
+  let historyStatus = "送信処理中";
+
+  console.log("初期状態：" + historyStatus);
+
+  try {
+    // メール送信後の履歴更新を想定
+    console.log("メール送信後の履歴更新を想定");
+
+    // 意図的にエラーを発生させる
+    throw new Error("テスト用：履歴更新に失敗");
+
+    historyStatus = "送信済み";
+
+  } catch (error) {
+    console.log("履歴更新エラー：" + error.message);
+
+    // 送信結果を確定できないため自動再送しない
+    historyStatus = "要確認";
+
+    console.log("自動再送を停止します");
+  }
+
+  console.log("最終状態：" + historyStatus);
+}
+
+
+function testAlertHistoryUpdateFailureWithSheet() {
+  assertGASWriteEnabled_("testAlertHistoryUpdateFailureWithSheet");
+  const lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(1000)) {
+    console.log("別の処理が実行中のため終了します");
+    return;
+  }
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName("アラート通知履歴");
+
+    if (!sheet) {
+      throw new Error("アラート通知履歴シートが見つかりません");
+    }
+
+    const testEmail = "history-failure-test@example.com";
+    const testResult = "要調査：履歴更新失敗テスト";
+
+    // 同じテスト履歴が存在するか確認
+    const data = sheet.getDataRange().getValues();
+
+    for (let i = 1; i < data.length; i++) {
+      const email = String(data[i][1]).trim().toLowerCase();
+      const result = String(data[i][2]).trim();
+
+      if (email === testEmail && result === testResult) {
+        console.log("テスト履歴が存在するため処理を中止");
+        return;
+      }
+    }
+
+    // テスト用の通知履歴を追加
+    const historyRow = sheet.getLastRow() + 1;
+
+    sheet.appendRow([
+      new Date(),
+      testEmail,
+      testResult,
+      "テスト用（メール送信なし）",
+      "送信処理中"
+    ]);
+
+    SpreadsheetApp.flush();
+
+    console.log("通知履歴を送信処理中で登録しました");
+
+    try {
+      // メール送信後の履歴更新失敗を想定
+      throw new Error("テスト用：履歴更新に失敗");
+
+    } catch (error) {
+      console.log("履歴更新エラー：" + error.message);
+
+      // 送信結果が不明な場合を想定
+      sheet.getRange(historyRow, 5).setValue("要確認");
+      SpreadsheetApp.flush();
+
+      console.log("通知履歴を要確認に更新しました");
+    }
+
+    const finalStatus =
+      sheet.getRange(historyRow, 5).getValue();
+
+    console.log("最終状態：" + finalStatus);
+
+  } catch (error) {
+    console.log("テスト処理エラー：" + error.message);
+
+  } finally {
+    lock.releaseLock();
+    console.log("ロックを解放しました");
+  }
+}
+
+
+// ============================================================
+// 安全ロック（2026-11-14）
+// この学習用プロジェクトでは書き込み・メール送信を一律禁止する。
+// 実運用に移行する際は、このロックを単純に削除せず、
+// 専用の検証環境で関数ごとの安全性と呼び出し関係を再点検する。
+// ============================================================
+function assertGASWriteEnabled_(functionName) {
+  throw new Error(
+    "安全ロック：" + functionName +
+    " は無効化されています。シート変更・メール送信は行いません。"
+  );
+}

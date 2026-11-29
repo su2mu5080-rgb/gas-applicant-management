@@ -56,6 +56,14 @@ function runGasAdapterSafetyTests() {
   expectLocked('応募フォームの作成', function() { gasCreateApplicationForm(); });
   expectLocked('応募フォームの職種更新', function() { gasSyncFormJobChoices(); });
   expectLocked('設定シートへの書き込み', function() { gasWriteSettingValue_(ss, '応募フォームID', 'x'); });
+  expectLocked('シートの見た目の調整', function() { gasApplySheetFormats_(ss); });
+  expectLocked('表示用シートの更新', function() { gasRefreshViews_(ss); });
+  expectLocked('操作フロー図の描画', function() { gasWriteHomeFlowGuide_(ss); });
+  expectLocked('設定の行の更新', function() { gasSyncSettingRows_(ss); });
+  expectLocked('旧レイアウトからの移行', function() { gasMigrateSheetLayout(); });
+  expectLocked('定期実行の開始', function() { gasStartScheduledIntake(); });
+  expectLocked('定期実行の停止', function() { gasStopScheduledIntake(); });
+  expectLocked('お知らせを送った日の記録', function() { gasSetNoticeDate_('2026-11-26'); });
 
   const menuResult = menuRunStaffOperations();
   const lastAlert = FAKE_GAS.alerts()[FAKE_GAS.alerts().length - 1];
@@ -63,6 +71,7 @@ function runGasAdapterSafetyTests() {
   t.check('メニュー：ロックのメッセージを表示', lastAlert.message.indexOf('安全ロック') !== -1, true);
   menuRunIntake();
   menuSetupSheets();
+  menuMigrateSheetLayout();
   onOpen();
   t.check('メニュー：作成できる', FAKE_GAS.alerts().some(function(a) { return a.menu; }), true);
 

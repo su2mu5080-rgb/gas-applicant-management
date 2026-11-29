@@ -19,6 +19,8 @@ const appFiles = [
   'ApplicantIntakeService.gs',
   'ApplicantReplyManager.gs',
   'ApplicantSheetSchema.gs',
+  'ApplicantViews.gs',
+  'ApplicantSheetLayout.gs',
   'ApplicantLabelPlanner.gs',
   'ApplicantStaffOperations.gs',
   'GasAdapters.gs',

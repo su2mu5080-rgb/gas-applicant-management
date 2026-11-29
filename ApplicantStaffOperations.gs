@@ -2,13 +2,14 @@
  * 担当者操作の一括実行
  * ローカル検証専用・Gmail／スプレッドシートへのアクセスなし
  *
- * 担当者は各シートの操作列に「操作」「理由」などを入力し、メニューから実行する。
+ * 担当者は「要対応」シートの操作列に「操作」「理由」などを入力し、メニューから実行する。
  * ここでは入力内容（tablesToStore_() の staffInputs）を受け取り、既存の業務ロジックを呼ぶ。
  *
  * 操作できる内容
- *   確認待ち一覧：案件ID設定／保留／却下／承認：既存応募者に紐付け／承認：新規応募者として登録／承認：通常
- *   返信管理　　：再処理許可／取消
- *   取り込みエラー：再取り込み許可
+ *   種類「応募の確認」　：案件ID設定／保留／却下／承認：既存応募者に紐付け／承認：新規応募者として登録／承認：通常
+ *   種類「返信の確認」　：再処理許可／取消
+ *   種類「取り込みエラー」：再取り込み許可／対象外にする
+ *   （種類は対象IDから判定する。シートの「種類」列は表示用で、書き換えられても判定に使わない）
  *
  * 安全のための規則
  *   - 案件ID設定以外は理由が必須（承認も含む）
@@ -33,12 +34,13 @@ function applyOneStaffOperation_(store, input, context) {
 
   if (!id) return deny('対象IDがありません');
 
-  const allowed = STAFF_OPERATIONS_BY_SHEET[input.sheet] || [];
+  const kind = todoKindOfTarget_(id);
+  const allowed = STAFF_OPERATIONS_BY_KIND[kind] || [];
   if (allowed.indexOf(action) === -1) {
-    return deny('このシートでは使えない操作です：' + action + '（使える操作：' + allowed.join('／') + '）');
+    return deny('「' + kind + '」では使えない操作です：' + (action || '（未選択）') + '（使える操作：' + allowed.join('／') + '）');
   }
 
-  if (input.sheet === SHEET_NAMES.REVIEW_VIEW) {
+  if (kind === TODO_KIND.REVIEW) {
     if (action === STAFF_OPERATION.ASSIGN_JOB_ID) {
       return assignApplicantJobIdLocal_(store, id, input.jobId, ctx);
     }
@@ -52,16 +54,13 @@ function applyOneStaffOperation_(store, input, context) {
     );
   }
 
-  if (input.sheet === SHEET_NAMES.OUTBOX) {
+  if (kind === TODO_KIND.REPLY) {
     if (action === STAFF_OPERATION.REPLY_RETRY) return allowReplyRetry_(store, id, input.reason, ctx);
     return cancelReply_(store, id, input.reason, ctx);
   }
 
-  if (input.sheet === SHEET_NAMES.INTAKE_ERRORS) {
-    return allowIntakeRetry_(store, id, input.reason, ctx);
-  }
-
-  return deny('未対応のシートです');
+  if (action === STAFF_OPERATION.INTAKE_DISMISS) return dismissIntakeError_(store, id, input.reason, ctx);
+  return allowIntakeRetry_(store, id, input.reason, ctx);
 }
 
 /**
@@ -88,6 +87,29 @@ function applyStaffOperations_(store, inputs, context) {
       message: result.message
     };
   });
+}
+
+/**
+ * 実行前の確認メッセージ（メモリ上で試した結果から作る。シートは変更しない）
+ * @param {object[]} results applyStaffOperations_() をメモリ上で実行した結果
+ * @returns {{count: number, failures: number, lines: string[]}}
+ */
+function buildStaffConfirmMessage_(results) {
+  const failures = results.filter(function(r) { return !r.success; });
+  const byAction = {};
+  results.forEach(function(r) { byAction[r.action] = (byAction[r.action] || 0) + 1; });
+  const lines = ['次の ' + results.length + '件の操作を実行します。よろしいですか？', ''];
+  Object.keys(byAction).forEach(function(action) { lines.push('・' + action + '：' + byAction[action] + '件'); });
+  lines.push('');
+  results.slice(0, 10).forEach(function(r) {
+    lines.push((r.success ? '　' : '　⚠ ') + r.targetId + '　' + r.action + (r.success ? '' : '（エラーになります：' + r.message + '）'));
+  });
+  if (results.length > 10) lines.push('　ほか ' + (results.length - 10) + '件');
+  if (failures.length) {
+    lines.push('', '⚠ ' + failures.length + '件はエラーになる見込みです。「いいえ」を押して入力を直すこともできます。');
+  }
+  lines.push('', '「はい」で実行、「いいえ」で取りやめます（取りやめた場合は何も変更しません）。');
+  return { count: results.length, failures: failures.length, lines: lines };
 }
 
 function summarizeStaffResults_(results) {

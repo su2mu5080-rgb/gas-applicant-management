@@ -28,7 +28,7 @@ function runBundleSmokeTests() {
     VERIFY_WRITE_UNTIL: new Date(Date.now() + 3600 * 1000).toISOString(),
     VERIFY_TEST_RECIPIENT: 'tester@example.com'
   });
-  check('バンドル：初期設定で9シート', gasSetupApplicantSheets().length, 9);
+  check('バンドル：初期設定で12シート', gasSetupApplicantSheets().length, 12);
 
   FAKE_GAS.setMails([{
     messageId: 'b-001', threadId: 'b-th-001', subject: '【GAS応募通知テスト】事務',

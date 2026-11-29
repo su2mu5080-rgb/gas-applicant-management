@@ -32,6 +32,8 @@ const DEFAULT_REPLY_SETTINGS = Object.freeze({
   labelPrefix: '応募管理',
   timeBudgetSec: 270,
   formId: '',
+  noticeRecipient: '',
+  noticeHour: 9,
   subjectTemplate: '【{{会社名}}】ご応募ありがとうございます（{{応募職種}}）',
   bodyTemplate: [
     '{{氏名}} 様',
@@ -122,6 +124,17 @@ function normalizeReplySettings_(raw) {
 
   const prefix = nfkc_(input.labelPrefix).trim().replace(/^\/+|\/+$/g, '');
   if (prefix) settings.labelPrefix = prefix;
+
+  const notice = normalizeEmail_(input.noticeRecipient);
+  if (notice) {
+    if (isValidEmail_(notice)) settings.noticeRecipient = notice;
+    else warnings.push('要対応の通知先の形式が不正なため通知しません');
+  }
+  if (input.noticeHour !== undefined && String(input.noticeHour).trim() !== '') {
+    const hour = parseInt(nfkc_(input.noticeHour), 10);
+    if (isNaN(hour) || hour < 0 || hour > 23) warnings.push('通知の時刻は0〜23で入力してください（既定の9時を使います）');
+    else settings.noticeHour = hour;
+  }
 
   settings.formId = String(input.formId === undefined || input.formId === null ? '' : input.formId).trim();
 

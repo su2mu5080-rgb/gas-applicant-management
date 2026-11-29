@@ -7,6 +7,9 @@
  */
 
 /** 重複判定の結果 */
+/** プログラムの版（GASに貼り付けた版が最新か確認するため、メニューの実行結果に表示する） */
+const APP_VERSION = '2026-11-26.7（メニューの使い方）';
+
 const APPLICANT_DECISION = Object.freeze({
   INVALID: '入力不備',
   SAME_MESSAGE: '同一メール再処理',
@@ -62,7 +65,8 @@ const REPLY_MODE = Object.freeze({
 const INTAKE_ERROR_STATUS = Object.freeze({
   OPEN: '未対応',
   RETRY: '再取り込み',
-  RESOLVED: '解決済み'
+  RESOLVED: '解決済み',
+  DISMISSED: '対象外' // 応募ではないメール（営業メールなど）。再取り込みしない
 });
 
 /** 担当者の保留・却下操作 */
@@ -88,6 +92,7 @@ const AUDIT_ACTION = Object.freeze({
   DENIED: '操作拒否',
   INTAKE_ERROR: '取り込みエラー',
   INTAKE_RETRY: '再取り込み許可',
+  INTAKE_DISMISS: '対象外にする',
   REPLY_QUEUE: '返信登録',
   REPLY_DRAFT: '下書き作成',
   REPLY_SEND: '自動送信',
@@ -107,7 +112,8 @@ const STAFF_OPERATION = Object.freeze({
   APPROVE_NORMAL: '承認：通常',
   REPLY_RETRY: '再処理許可',
   REPLY_CANCEL: '取消',
-  INTAKE_RETRY: '再取り込み許可'
+  INTAKE_RETRY: '再取り込み許可',
+  INTAKE_DISMISS: '対象外にする'
 });
 
 /** 表示用ラベルの種類（実際のラベル名は「接頭辞/種類」） */

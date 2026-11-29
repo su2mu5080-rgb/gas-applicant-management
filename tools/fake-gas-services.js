@@ -8,7 +8,7 @@
  * 安全ロックのテストでは「writeLog が空のまま」であることを確認する。
  */
 var FAKE_GAS = (function() {
-  var state = { forms: {}, formCount: 0, sheets: {}, mails: [], writeLog: [], threadLabels: {}, alerts: [], drafts: [], sent: [], props: {}, spreadsheetId: 'fake-sheet-id', createdLabels: [] };
+  var state = { triggers: [], filters: {}, hidden: {}, protectedSheets: {}, hiddenColumns: {}, tabColors: {}, conditionalRules: {}, validations: {}, activeSheet: null, forms: {}, formCount: 0, sheets: {}, mails: [], writeLog: [], threadLabels: {}, alerts: [], drafts: [], sent: [], props: {}, spreadsheetId: 'fake-sheet-id', createdLabels: [] };
 
   function log(kind, detail) {
     state.writeLog.push({ kind: kind, detail: detail });
@@ -55,8 +55,62 @@ var FAKE_GAS = (function() {
         // 末尾の空行を取り除く（getLastRow の挙動に合わせる）
         while (data.length && data[data.length - 1].every(function(v) { return v === '' || v === undefined; })) data.pop();
       },
-      setDataValidation: function() { log('setDataValidation', { sheet: name }); }
+      setDataValidation: function(rule) {
+        log('setDataValidation', { sheet: name });
+        state.validations[name] = { column: col, rule: rule };
+      },
+      setBackground: function() { log('format', { sheet: name }); return this; },
+      setFontColor: function() { log('format', { sheet: name }); return this; },
+      setFontWeight: function() { log('format', { sheet: name }); return this; },
+      setVerticalAlignment: function() { log('format', { sheet: name }); return this; },
+      setHorizontalAlignment: function() { log('format', { sheet: name }); return this; },
+      breakApart: function() { log('format', { sheet: name }); return this; },
+      clear: function() {
+        log('clear', { sheet: name });
+        for (var r = 0; r < numRows; r++) {
+          var target = state.sheets[name][row - 1 + r];
+          if (!target) continue;
+          for (var c = 0; c < numCols; c++) {
+            if (col - 1 + c < target.length) target[col - 1 + c] = '';
+          }
+        }
+        return this;
+      },
+      setBackgrounds: function() { log('format', { sheet: name }); return this; },
+      setFontSize: function() { log('format', { sheet: name }); return this; },
+      createFilter: function() {
+        log('createFilter', { sheet: name });
+        var cols = numCols;
+        state.filters[name] = {
+          getRange: function() { return { getNumColumns: function() { return cols; } }; },
+          remove: function() { log('removeFilter', { sheet: name }); delete state.filters[name]; }
+        };
+        return state.filters[name];
+      },
+      setNote: function(text) {
+        log('setNote', { sheet: name });
+        (state.notes = state.notes || {})[name + '!' + row + ',' + col] = text;
+        return this;
+      },
+      setBorder: function() { log('format', { sheet: name }); return this; },
+      merge: function() {
+        log('merge', { sheet: name });
+        (state.merges = state.merges || []).push({ sheet: name, row: row, col: col, numCols: numCols });
+        return this;
+      },
+      setWrap: function(v) { log('format', { sheet: name }); (state.wrapped = state.wrapped || {})[name] = v; return this; },
+      setNumberFormat: function() { log('format', { sheet: name }); return this; }
     };
+  }
+
+  /** シートの並び（state.sheets のキーの順番）を作り直す */
+  function rebuildSheets(keys, rename) {
+    var next = {};
+    keys.forEach(function(k) {
+      var target = rename && rename.from === k ? rename.to : k;
+      next[target] = state.sheets[k];
+    });
+    state.sheets = next;
   }
 
   function makeSheet(name) {
@@ -79,7 +133,44 @@ var FAKE_GAS = (function() {
         return makeRange(name, row, col, numRows || 1, numCols || 1);
       },
       appendRow: function(row) { log('appendRow', { sheet: name }); state.sheets[name].push(row.slice()); },
-      setFrozenRows: function() { log('setFrozenRows', { sheet: name }); }
+      setFrozenRows: function() { log('setFrozenRows', { sheet: name }); },
+      getFilter: function() { return state.filters[name] || null; },
+      setTabColor: function(c) { log('setTabColor', { sheet: name }); state.tabColors[name] = c; },
+      setColumnWidth: function() { log('setColumnWidth', { sheet: name }); },
+      hideColumns: function(c) {
+        log('hideColumns', { sheet: name });
+        (state.hiddenColumns[name] = state.hiddenColumns[name] || []).push(c);
+      },
+      setConditionalFormatRules: function(rules) {
+        log('setConditionalFormatRules', { sheet: name });
+        state.conditionalRules[name] = rules.slice();
+      },
+      getProtections: function() { return state.protectedSheets[name] ? [state.protectedSheets[name]] : []; },
+      protect: function() {
+        log('protect', { sheet: name });
+        var p = { warningOnly: false, description: '' };
+        state.protectedSheets[name] = p;
+        var api = {
+          setWarningOnly: function(v) { p.warningOnly = v; return api; },
+          setDescription: function(d) { p.description = d; return api; }
+        };
+        return api;
+      },
+      isSheetHidden: function() { return !!state.hidden[name]; },
+      hideSheet: function() {
+        log('hideSheet', { sheet: name });
+        if (state.activeSheet === name) throw new Error('表示中のシートは非表示にできません');
+        state.hidden[name] = true;
+      },
+      setName: function(newName) {
+        log('setName', { from: name, to: newName });
+        if (state.sheets[newName]) throw new Error('同じ名前のシートがあります：' + newName);
+        rebuildSheets(Object.keys(state.sheets), { from: name, to: newName });
+      },
+      deleteColumns: function(start, count) {
+        log('deleteColumns', { sheet: name, start: start, count: count });
+        state.sheets[name].forEach(function(row) { row.splice(start - 1, count); });
+      }
     };
   }
 
@@ -93,8 +184,20 @@ var FAKE_GAS = (function() {
       return makeSheet(name);
     },
     getId: function() { return state.spreadsheetId; },
+    getUrl: function() { return 'https://docs.google.com/spreadsheets/d/' + state.spreadsheetId + '/edit'; },
     getName: function() { return '応募者管理_検証用'; },
-    getSheets: function() { return Object.keys(state.sheets).map(makeSheet); }
+    getSheets: function() { return Object.keys(state.sheets).map(makeSheet); },
+    setActiveSheet: function(sheet) { state.activeSheet = sheet.getName(); return sheet; },
+    moveActiveSheet: function(position) {
+      log('moveActiveSheet', { sheet: state.activeSheet, position: position });
+      var keys = Object.keys(state.sheets).filter(function(k) { return k !== state.activeSheet; });
+      keys.splice(position - 1, 0, state.activeSheet);
+      rebuildSheets(keys);
+    },
+    deleteSheet: function(sheet) {
+      log('deleteSheet', { sheet: sheet.getName() });
+      delete state.sheets[sheet.getName()];
+    }
   };
 
   function makeMessage(m) {
@@ -185,6 +288,18 @@ var FAKE_GAS = (function() {
     state: state,
     reset: function() {
       state.sheets = {};
+      state.hidden = {};
+      state.protectedSheets = {};
+      state.hiddenColumns = {};
+      state.tabColors = {};
+      state.conditionalRules = {};
+      state.validations = {};
+      state.activeSheet = null;
+      state.wrapped = {};
+      state.merges = [];
+      state.filters = {};
+      state.triggers = [];
+      state.notes = {};
       state.mails = [];
       state.writeLog = [];
       state.threadLabels = {};
@@ -208,28 +323,72 @@ var FAKE_GAS = (function() {
     setMails: function(mails) { state.mails = mails.slice(); },
     writeLog: function() { return state.writeLog.slice(); },
 
+    sheetNames: function() { return Object.keys(state.sheets); },
+    sheet: function(name) { return state.sheets[name]; },
+
     SpreadsheetApp: {
+      ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' },
+      BorderStyle: { SOLID: 'SOLID' },
+      newConditionalFormatRule: function() {
+        var rule = {};
+        var builder = {
+          whenFormulaSatisfied: function(f) { rule.formula = f; return builder; },
+          setBackground: function(c) { rule.color = c; return builder; },
+          setRanges: function(r) { rule.ranges = r; return builder; },
+          build: function() { return rule; }
+        };
+        return builder;
+      },
       getActiveSpreadsheet: function() { return spreadsheet; },
       flush: function() {},
       newDataValidation: function() {
         var builder = {
-          requireValueInList: function() { return builder; },
+          requireValueInList: function(list) { builder.list = list; return builder; },
           setAllowInvalid: function() { return builder; },
-          build: function() { return {}; }
+          setHelpText: function(t) { builder.help = t; return builder; },
+          build: function() { return { list: builder.list, help: builder.help }; }
         };
         return builder;
       },
       getUi: function() {
         var menu = {
-          addItem: function() { return menu; },
+          addItem: function(label, fn) { (state.menuItems = state.menuItems || []).push({ label: label, fn: fn }); return menu; },
           addSeparator: function() { return menu; },
           addToUi: function() { state.alerts.push({ menu: true }); }
         };
         return {
-          ButtonSet: { OK: 'OK' },
+          ButtonSet: { OK: 'OK', YES_NO: 'YES_NO' },
+          Button: { YES: 'YES', NO: 'NO', OK: 'OK' },
           createMenu: function() { return menu; },
-          alert: function(title, message) { state.alerts.push({ title: title, message: message }); }
+          alert: function(title, message, buttons) {
+            state.alerts.push({ title: title, message: message, buttons: buttons });
+            // 確認画面には state.nextAnswer（既定は「いいえ」）で答える
+            if (buttons === 'YES_NO') return state.nextAnswer || 'NO';
+            return 'OK';
+          }
         };
+      }
+    },
+
+    ScriptApp: {
+      getProjectTriggers: function() { return state.triggers.slice(); },
+      deleteTrigger: function(t) {
+        log('deleteTrigger', { handler: t.getHandlerFunction() });
+        state.triggers = state.triggers.filter(function(x) { return x !== t; });
+      },
+      newTrigger: function(handler) {
+        var spec = { handler: handler };
+        var builder = {
+          timeBased: function() { return builder; },
+          everyHours: function(n) { spec.everyHours = n; return builder; },
+          create: function() {
+            log('createTrigger', { handler: handler });
+            var trigger = { spec: spec, getHandlerFunction: function() { return handler; } };
+            state.triggers.push(trigger);
+            return trigger;
+          }
+        };
+        return builder;
       }
     },
 
@@ -260,6 +419,10 @@ var FAKE_GAS = (function() {
         return {
           getProperty: function(key) {
             return Object.prototype.hasOwnProperty.call(state.props, key) ? state.props[key] : null;
+          },
+          setProperty: function(key, value) {
+            log('setProperty', { key: key });
+            state.props[key] = String(value);
           }
         };
       }
@@ -320,3 +483,4 @@ var LockService = FAKE_GAS.LockService;
 var Session = FAKE_GAS.Session;
 var PropertiesService = FAKE_GAS.PropertiesService;
 var FormApp = FAKE_GAS.FormApp;
+var ScriptApp = FAKE_GAS.ScriptApp;

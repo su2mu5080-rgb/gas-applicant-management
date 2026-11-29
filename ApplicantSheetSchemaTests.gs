@@ -87,16 +87,20 @@ function runApplicantSheetSchemaTests() {
   markStorePersisted_(ls);
   t.check('追記：保存後は追記位置が進む', storeToTables_(ls).append[SHEET_NAMES.AUDIT].length, 0);
 
-  // ---------------- 確認待ち一覧と操作列 ----------------
+  // ---------------- 要対応シートと操作列 ----------------
   const viewName = SHEET_NAMES.REVIEW_VIEW;
   const viewHeaders = sheetHeaders_(viewName);
   const col = function(h) { return viewHeaders.indexOf(h); };
   const view = tables[viewName];
-  t.check('一覧：応募履歴側とキューの確認待ちを全て表示', view.length - 1, getPendingReviews_(ls).length);
-  t.check('一覧：応募履歴側の確認待ちも含む',
-    view.some(function(r) { return r[col('種別')] === '応募履歴'; }), true);
+  const openErrors = ls.intakeErrors.filter(function(e) { return e.status === INTAKE_ERROR_STATUS.OPEN; }).length;
+  t.check('要対応：確認待ちと取り込みエラーを全て表示', view.length - 1, getPendingReviews_(ls).length + openErrors);
+  t.check('要対応：応募履歴側の確認待ちも含む',
+    view.some(function(r) { return /^E\d+$/.test(r[col('対象ID')]) && r[col('種類')] === '応募の確認'; }), true);
+  t.check('要対応：受付日時は日本時間の表示',
+    /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/.test(view[1][col('受付日時')]), true);
   const mismatchRow = view.find(function(r) { return r[col('対象ID')] === 'R001'; });
-  t.check('一覧：同じメールの応募者IDを表示（紐付け先の候補）', mismatchRow[col('同じメールの応募者ID')], 'A002');
+  t.check('要対応：同じメールの応募者IDを表示（紐付け先の候補）', mismatchRow[col('同じメールの応募者ID')], 'A002');
+  t.check('要対応：内容は平易な言葉', mismatchRow[col('内容')].indexOf('担当者確認待ち') === -1, true);
 
   const editedView = view.map(function(r) { return r.slice(); });
   const rowE4 = editedView.findIndex(function(r) { return r[col('対象ID')] === 'E004'; });
@@ -110,22 +114,22 @@ function runApplicantSheetSchemaTests() {
   editedView[rowR2][col('操作')] = '案件ID設定';
   editedView[rowR2][col('入力案件ID')] = 'ＪＯＢ－１０１';
 
-  const carried = storeToTables_(ls, { '確認待ち一覧': editedView }).replace[viewName];
+  const carried = storeToTables_(ls, { '要対応': editedView }).replace[viewName];
   const carriedE4 = carried.find(function(r) { return r[0] === 'E004'; });
   t.check('入力引き継ぎ：保存しても担当者の入力を消さない', carriedE4[col('操作')], '却下');
   t.check('入力引き継ぎ：理由も保持', carriedE4[col('操作理由')], '入力中の理由');
 
-  const withInputs = tablesToStore_(Object.assign({}, tables, { '確認待ち一覧': editedView }));
+  const withInputs = tablesToStore_(Object.assign({}, tables, { '要対応': editedView }));
   t.check('入力読み込み：操作のある3行を取り出す', withInputs.staffInputs.length, 3);
   const r2Input = withInputs.staffInputs.find(function(i) { return i.targetId === 'R002'; });
-  t.check('入力読み込み：シート名', r2Input.sheet, '確認待ち一覧');
+  t.check('入力読み込み：シート名', r2Input.sheet, '要対応');
   t.check('入力読み込み：案件IDは半角に正規化', r2Input.jobId, 'JOB-101');
 
   const fakeResults = [
     { sheet: viewName, targetId: 'E004', action: '却下', success: true, message: '応募情報を却下しました' },
     { sheet: viewName, targetId: 'R001', action: '承認：既存応募者に紐付け', success: false, message: '理由が不足' }
   ];
-  const afterOps = storeToTables_(ls, { '確認待ち一覧': editedView }, fakeResults).replace[viewName];
+  const afterOps = storeToTables_(ls, { '要対応': editedView }, fakeResults).replace[viewName];
   const opE4 = afterOps.find(function(r) { return r[0] === 'E004'; });
   const opR1 = afterOps.find(function(r) { return r[0] === 'R001'; });
   t.check('処理結果：成功した行は操作列を消す', opE4[col('操作')], '');
@@ -133,13 +137,16 @@ function runApplicantSheetSchemaTests() {
   t.check('処理結果：失敗した行は操作列を残す', opR1[col('操作')], '承認：既存応募者に紐付け');
   t.check('処理結果：失敗した行にエラーを表示', opR1[col('処理結果')].indexOf('エラー：理由が不足') === 0, true);
 
-  const outboxName = SHEET_NAMES.OUTBOX;
-  const outboxSheet = tables[outboxName].map(function(r) { return r.slice(); });
-  const outboxCol = sheetHeaders_(outboxName).indexOf('操作');
-  outboxSheet[1][outboxCol] = '取消';
-  const outboxInputs = tablesToStore_(Object.assign({}, tables, { '返信管理': outboxSheet })).staffInputs;
-  t.check('返信管理：操作列を読み込む', outboxInputs.length === 1 && outboxInputs[0].targetId, 'S001');
-  t.check('返信管理：store には操作列を含めない',
+  // 返信の結果が不明（要確認）になったものも「要対応」に出し、そこで操作する
+  ls.outbox[0].status = OUTBOX_STATUS.UNKNOWN;
+  const replyView = [viewHeaders].concat(storeToTables_(ls).replace[viewName]);
+  const replyRow = replyView.findIndex(function(r) { return r[0] === ls.outbox[0].outboxId; });
+  t.check('要対応：返信の要確認を表示', replyRow > 0 && replyView[replyRow][col('種類')], '返信の確認');
+  replyView[replyRow][col('操作')] = '取消';
+  const replyInputs = tablesToStore_(Object.assign({}, tables, { '要対応': replyView })).staffInputs;
+  t.check('要対応：返信の操作を読み込む', replyInputs.length === 1 && replyInputs[0].targetId, ls.outbox[0].outboxId);
+  t.check('システム_返信：操作列はない', sheetHeaders_(SHEET_NAMES.OUTBOX).indexOf('操作'), -1);
+  t.check('store には操作列を含めない',
     Object.prototype.hasOwnProperty.call(withInputs.store.outbox[0], 'inputAction'), false);
 
   // ---------------- 異常系 ----------------
@@ -179,7 +186,8 @@ function runApplicantSheetSchemaTests() {
 
   // ---------------- 初期構成 ----------------
   const layout = buildInitialSheetLayout_();
-  t.check('初期構成：9シート', Object.keys(layout).length, 9);
+  t.check('初期構成：12シート', Object.keys(layout).length, 12);
+  t.check('初期構成：並び順と同じシート', Object.keys(layout).slice().sort().join(), SHEET_ORDER.slice().sort().join());
   t.check('初期構成：設定シートに既定値', layout[SHEET_NAMES.SETTINGS].length, SETTING_ROWS.length + 1);
   const modeRow = layout[SHEET_NAMES.SETTINGS].find(function(r) { return r[0] === '返信モード'; });
   t.check('初期構成：返信モードの既定は下書き', modeRow[1], '下書き');

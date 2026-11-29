@@ -3,7 +3,7 @@
   "private": true,
   "description": "Gmail・Googleスプレッドシート連携の応募者管理システム（ローカル検証用）",
   "scripts": {
-    "test": "node run-tests.cjs --quiet && node GASAllSafetyTests.cjs && node GASSafetyLockTests.cjs",
+    "test": "node run-tests.cjs --quiet && node GASAllSafetyTests.cjs && node GASSafetyLockTests.cjs && node tools/check-guide-messages.cjs",
     "test:verbose": "node run-tests.cjs",
     "test:safety": "node GASAllSafetyTests.cjs && node GASSafetyLockTests.cjs",
     "demo": "node tools/demo.cjs",

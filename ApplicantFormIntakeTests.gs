@@ -102,7 +102,7 @@ function runApplicantFormIntakeTests() {
   const run3 = runIntakeWorkflow_(wb.io);
   t.check('無効な案件：自動では確定せず確認待ち', run3.intake.items[0].result, '担当者確認待ち：募集案件IDなし');
   const queued = wb.rows(SHEET_NAMES.REVIEW).find(function(r) { return r.messageId === 'form-r5'; });
-  t.check('無効な案件：理由を取り込みメモに残す', queued.intakeNote.indexOf('案件マスターにないか無効') !== -1, true);
+  t.check('無効な案件：理由を取り込みメモに残す', queued.intakeNote.indexOf('「募集案件」シートにないか無効') !== -1, true);
 
   return t.done();
 }

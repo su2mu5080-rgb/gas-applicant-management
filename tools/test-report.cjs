@@ -67,6 +67,13 @@ const lines = [
   '| gasSendEmail_ | 失敗を検出 | 失敗を検出 |',
   '| gasApplyThreadLabels_ | 失敗を検出 | 失敗を検出 |',
   '| gasSetupApplicantSheets | 失敗を検出 | 失敗を検出 |',
+  '| gasApplySheetFormats_（見た目の調整） | 失敗を検出 | 失敗を検出 |',
+  '| gasMigrateSheetLayout（旧レイアウトの移行） | 失敗を検出 | 失敗を検出 |',
+  '| gasRefreshViews_（表示用シートの更新） | （直接の書き込みなし） | 内側の saveStoreToSpreadsheet_ のロックで停止（多層防御） |',
+  '| gasSyncSettingRows_（設定の行・プルダウン） | 失敗を検出 | 失敗を検出 |',
+  '| gasStartScheduledIntake（定期実行の開始） | 失敗を検出 | 失敗を検出 |',
+  '| gasStopScheduledIntake（定期実行の停止） | 失敗を検出 | 失敗を検出 |',
+  '| gasSetNoticeDate_（お知らせを送った日の記録） | 失敗を検出 | 失敗を検出 |',
   '| createGasWorkflowIo_ | （直接の書き込みなし） | 失敗を検出 |',
   '| runStaffOperations（外側） | （直接の書き込みなし） | 内側の createGasWorkflowIo_ のロックで停止（多層防御） |',
   ''

@@ -90,6 +90,35 @@ function allowIntakeRetry_(store, errorId, reason, context) {
 }
 
 /**
+ * 担当者が取り込みエラーを「対象外」にする（応募ではないメールなど）。
+ * 以後は「要対応」に表示せず、再取り込みもしない（記録は残す）。
+ */
+function dismissIntakeError_(store, errorId, reason, context) {
+  const target = (store.intakeErrors || []).find(function(item) {
+    return item.errorId === errorId;
+  });
+  const note = String(reason || '').trim();
+
+  if (!target) return denyReviewOperation_(store, errorId, context, '対象外にする', '対象が見つかりません');
+  if (target.status !== INTAKE_ERROR_STATUS.OPEN) {
+    return denyReviewOperation_(store, errorId, context, '対象外にする', '未対応の取り込みエラーではありません');
+  }
+  if (!note) return denyReviewOperation_(store, errorId, context, '対象外にする', '理由を入力してください');
+
+  const before = { status: target.status };
+  target.status = INTAKE_ERROR_STATUS.DISMISSED;
+  appendAuditLog_(store, {
+    action: AUDIT_ACTION.INTAKE_DISMISS,
+    targetId: errorId,
+    actor: getActor_(context),
+    reason: note,
+    before: before,
+    after: { status: target.status }
+  });
+  return { success: true, message: '対象外にしました（今後は取り込みません）', targetId: errorId };
+}
+
+/**
  * 受信日時の古い順に並べ替える（GmailApp.search は新しい順に返すため）。
  * 古い順に処理しないと、同じ人の2回の応募で後の応募が「新規」、先の応募が「再応募」になる。
  * 日時を読めないメールは末尾に置き、同じ日時は元の順序を保つ。

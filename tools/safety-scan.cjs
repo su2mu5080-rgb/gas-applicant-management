@@ -26,6 +26,8 @@ const DANGEROUS_PATTERNS = [
   { label: 'row/column insert/delete', re: /\.\s*(?:insertRows?\w*|deleteRows?|insertColumns?\w*|deleteColumns?)\s*\(/ },
   { label: 'sheet insert/delete', re: /\.\s*(?:insertSheet|deleteSheet)\s*\(/ },
   { label: 'sheet format/validation', re: /\.\s*(?:setDataValidations?|setFrozenRows|setFrozenColumns|setNumberFormats?|protect)\s*\(/ },
+  { label: 'sheet appearance', re: /\.\s*(?:setTabColor|setBackgrounds?|setFontColors?|setFontWeights?|setVerticalAlignments?|setHorizontalAlignments?|setWraps?|setWrapStrategies?|setFontSizes?|setBorder|setNotes?|createFilter|remove|merge\w*|breakApart|setColumnWidths?|hideColumns|showColumns|hideSheet|showSheet|setConditionalFormatRules|moveActiveSheet|setWarningOnly)\s*\(/ },
+  { label: 'sheet rename', re: /\.\s*setName\s*\(/ },
   // Googleフォームの作成・変更
   { label: 'FormApp.create', re: /\bFormApp\s*\.\s*create\s*\(/ },
   { label: 'form item/settings change', re: /\.\s*(?:add\w+Item|setChoiceValues|setChoices|deleteItem|setAcceptingResponses|deleteAllResponses|deleteResponse|setAllowResponseEdits|setConfirmationMessage|setDescription)\s*\(/ },

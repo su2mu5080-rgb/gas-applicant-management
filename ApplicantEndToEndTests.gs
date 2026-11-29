@@ -27,6 +27,11 @@ function runApplicantEndToEndTests() {
     return rows.filter(function(r) { return r[key] === value; }).length;
   }
 
+  /** 「要対応」のうち応募の確認の行 */
+  function reviewRows(book) {
+    return book.rows(SHEET_NAMES.REVIEW_VIEW).filter(function(r) { return r.kind === '応募の確認'; });
+  }
+
   function outboxUniquePerApplication(wb) {
     const ids = wb.rows(SHEET_NAMES.OUTBOX).map(function(o) { return o.applicationId; });
     return new Set(ids).size === ids.length;
@@ -41,7 +46,12 @@ function runApplicantEndToEndTests() {
   t.check('1回目：応募履歴4件', wb.rows(SHEET_NAMES.APPLICATIONS).length, 4);
   t.check('1回目：確認待ちキュー2件', wb.rows(SHEET_NAMES.REVIEW).length, 2);
   t.check('1回目：取り込みエラー1件', wb.rows(SHEET_NAMES.INTAKE_ERRORS).length, 1);
-  t.check('1回目：確認待ち一覧3件', wb.rows(SHEET_NAMES.REVIEW_VIEW).length, 3);
+  t.check('1回目：要対応（応募の確認）3件', reviewRows(wb).length, 3);
+  t.check('1回目：要対応に取り込みエラーも表示',
+    wb.rows(SHEET_NAMES.REVIEW_VIEW).filter(function(r) { return r.kind === '取り込みエラー'; }).length, 1);
+  t.check('1回目：応募者一覧に全ての応募（確認待ちを含む）', wb.rows(SHEET_NAMES.APPLICANT_LIST).length, 6);
+  t.check('1回目：はじめにに要対応の件数',
+    wb.rows(SHEET_NAMES.HOME)[0].value.indexOf('4件') === 0, true);
   t.check('1回目：下書き3件', countBy(wb.state.outgoing, 'type', '下書き'), 3);
   t.check('1回目：送信0件', countBy(wb.state.outgoing, 'type', '送信'), 0);
   t.check('1回目：返信管理は全て下書き作成済み',
@@ -55,7 +65,7 @@ function runApplicantEndToEndTests() {
   const run1Lines = formatIntakeRunLines_(run1);
   t.check('結果表示：取り込みの行', run1Lines[0], '取り込み：登録6件（うち確認待ち3件）／取り込みエラー1件／取り込み済みのため対象外0件');
   t.check('結果表示：返信の行', run1Lines[2], '返信（下書き）：下書き3件／送信0件／要確認0件');
-  t.check('結果表示：ラベルの行', run1Lines[run1Lines.length - 1], '表示用ラベル：7件');
+  t.check('結果表示：ラベルの行', run1Lines[run1Lines.length - 2], '表示用ラベル：7件');
 
   // ============ 同じメールで再実行 ============
   const auditBefore = wb.rows(SHEET_NAMES.AUDIT).length;
@@ -74,7 +84,7 @@ function runApplicantEndToEndTests() {
 
   const staff1 = runStaffWorkflow_(wb.io, '担当者A');
   t.check('担当者操作1：3件成功', staff1.results.filter(function(r) { return r.success; }).length, 3);
-  const view1 = wb.rows(SHEET_NAMES.REVIEW_VIEW);
+  const view1 = reviewRows(wb);
   t.check('担当者操作1：一覧には案件ID設定した1件のみ残る', view1.length, 1);
   t.check('担当者操作1：残った行の操作列は消える', view1[0].inputAction, '');
   t.check('担当者操作1：処理結果を表示', view1[0].inputResult.indexOf('完了：募集案件IDを設定しました') === 0, true);
@@ -86,14 +96,14 @@ function runApplicantEndToEndTests() {
   wb.setCells(SHEET_NAMES.REVIEW_VIEW, 'R002', { '操作': '承認：新規応募者として登録' });
   const staffNg = runStaffWorkflow_(wb.io, '担当者B');
   t.check('担当者操作（理由なし）：拒否', staffNg.results[0].success, false);
-  const ngRow = wb.rows(SHEET_NAMES.REVIEW_VIEW)[0];
+  const ngRow = reviewRows(wb)[0];
   t.check('担当者操作（理由なし）：入力は残る', ngRow.inputAction, '承認：新規応募者として登録');
   t.check('担当者操作（理由なし）：エラーを表示', ngRow.inputResult.indexOf('エラー：') === 0, true);
 
   wb.setCells(SHEET_NAMES.REVIEW_VIEW, 'R002', { '操作理由': '新しい応募者として確認' });
   const staff2 = runStaffWorkflow_(wb.io, '担当者B');
   t.check('担当者操作2：理由を入れると承認', staff2.results[0].success, true);
-  t.check('担当者操作2：確認待ちは0件', wb.rows(SHEET_NAMES.REVIEW_VIEW).length, 0);
+  t.check('担当者操作2：確認待ちは0件', reviewRows(wb).length, 0);
   t.check('担当者操作2：応募者マスター4人', wb.rows(SHEET_NAMES.APPLICANTS).length, 4);
 
   // 取り込み中に担当者が入力した値は消えない
@@ -110,12 +120,12 @@ function runApplicantEndToEndTests() {
     wb.state.threadLabels['demo-th-005'].join(','), '応募管理/取り込み済み');
   t.check('2回目：却下後も確認待ちラベルを外す',
     wb.state.threadLabels['demo-th-004'].join(','), '応募管理/取り込み済み');
-  t.check('2回目：同じ人の連続応募は確認待ち', wb.rows(SHEET_NAMES.REVIEW_VIEW).length, 1);
+  t.check('2回目：同じ人の連続応募は確認待ち', reviewRows(wb).length, 1);
 
   wb.setCells(SHEET_NAMES.REVIEW_VIEW, 'E008', { '操作': '保留', '操作理由': '入力途中' });
   runIntakeWorkflow_(wb.io);
   t.check('取り込み中の入力保護：担当者の入力は消えない',
-    wb.rows(SHEET_NAMES.REVIEW_VIEW)[0].inputAction, '保留');
+    reviewRows(wb)[0].inputAction, '保留');
   wb.setCells(SHEET_NAMES.REVIEW_VIEW, 'E008', { '操作': '', '操作理由': '' });
 
   // ============ 自動送信（テスト送信先） ============
@@ -165,7 +175,7 @@ function runApplicantEndToEndTests() {
   t.check('復旧：要確認件数を報告', recoverRun.dispatch.recovered, 1);
   t.check('復旧：応募の返信状態も要確認', crashWb.rows(SHEET_NAMES.APPLICATIONS)[0].replyStatus, '要確認');
 
-  crashWb.setCells(SHEET_NAMES.OUTBOX, 'S001', { '操作': '再処理許可', '操作理由': 'Gmailに下書きがないことを確認' });
+  crashWb.setCells(SHEET_NAMES.REVIEW_VIEW, 'S001', { '操作': '再処理許可', '操作理由': 'Gmailに下書きがないことを確認' });
   t.check('再処理許可：担当者操作で許可', runStaffWorkflow_(crashWb.io, '担当者A').results[0].success, true);
   runIntakeWorkflow_(crashWb.io);
   t.check('再処理許可：次回の実行で作成', crashWb.state.outgoing.length, 2);

@@ -51,8 +51,13 @@ function gasGetActor_() {
   }
 }
 
+function gasSheetNames_(ss) {
+  return ss.getSheets().map(function(sheet) { return sheet.getName(); });
+}
+
 /** スプレッドシートから store・設定・案件マスターを読み込む */
 function loadStoreFromSpreadsheet_(ss, options) {
+  if (hasLegacySheets_(gasSheetNames_(ss))) throw new Error(LEGACY_LAYOUT_MESSAGE);
   return tablesToStore_(gasReadTables_(ss), options);
 }
 
@@ -150,7 +155,7 @@ function gasCreateApplicationForm() {
   }
   const choices = buildFormJobChoices_(loaded.jobMaster);
   if (choices.length === 0) {
-    throw new Error('案件マスターに有効な案件がありません。案件を登録してから実行してください。');
+    throw new Error('「募集案件」シートに有効な案件がありません。案件を登録してから実行してください。');
   }
 
   const form = FormApp.create(APPLICATION_FORM.TITLE + '（' + ss.getName() + '）');
@@ -183,7 +188,7 @@ function gasSyncFormJobChoices() {
   const loaded = loadStoreFromSpreadsheet_(ss);
   if (!loaded.settings.formId) throw new Error('応募フォームが未作成です。先に「Googleフォームを作成」を実行してください。');
   const choices = buildFormJobChoices_(loaded.jobMaster);
-  if (choices.length === 0) throw new Error('案件マスターに有効な案件がありません。');
+  if (choices.length === 0) throw new Error('「募集案件」シートに有効な案件がありません。');
 
   const form = FormApp.openById(loaded.settings.formId);
   const item = form.getItems().find(function(i) { return i.getTitle() === APPLICATION_FORM.Q_JOB; });
@@ -192,35 +197,321 @@ function gasSyncFormJobChoices() {
   return { choices: choices };
 }
 
-/** 必要なシートを作成し、見出しと設定の既定値を入れる（既存シートは変更しない） */
+/**
+ * 初期設定：足りないシートを作成し（既存シートの内容は変更しない）、
+ * 並び順・色・列幅・プルダウン・保護を整え、表示用シートを最新にする。
+ * 何度実行しても同じ結果になる。
+ */
 function gasSetupApplicantSheets() {
   assertGASWriteEnabled_('gasSetupApplicantSheets');
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (hasLegacySheets_(gasSheetNames_(ss))) throw new Error(LEGACY_LAYOUT_MESSAGE);
+
   const layout = buildInitialSheetLayout_();
   const created = [];
-
-  Object.keys(layout).forEach(function(name) {
+  SHEET_ORDER.forEach(function(name) {
     if (ss.getSheetByName(name)) return;
     const sheet = ss.insertSheet(name);
     const rows = layout[name];
     sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-    sheet.setFrozenRows(1);
-
-    // 操作列をプルダウンにする
-    const operations = STAFF_OPERATIONS_BY_SHEET[name];
-    if (operations) {
-      const column = sheetHeaders_(name).indexOf('操作') + 1;
-      const rule = SpreadsheetApp.newDataValidation()
-        .requireValueInList(operations, true)
-        .setAllowInvalid(false)
-        .build();
-      sheet.getRange(2, column, sheet.getMaxRows() - 1, 1).setDataValidation(rule);
-    }
     created.push(name);
   });
 
+  gasApplySheetFormats_(ss);
+  gasRefreshViews_(ss);
   console.log('作成したシート：' + (created.length ? created.join('、') : 'なし'));
   return created;
+}
+
+/** buildSheetFormatPlan_() のとおりに見た目を整える（値は変更しない） */
+function gasApplySheetFormats_(ss) {
+  assertGASWriteEnabled_('gasApplySheetFormats_');
+  const plans = buildSheetFormatPlan_();
+
+  plans.forEach(function(plan) {
+    const sheet = ss.getSheetByName(plan.name);
+    if (!sheet) return;
+    const width = plan.widths.length;
+    const bodyRows = sheet.getMaxRows() - 1;
+
+    // 表示用シートは見出しも作り直す（見出しの名前を変えたときに反映するため。データ用シートの見出しは変更しない）
+    if (plan.rewriteHeader) sheet.getRange(1, 1, 1, width).setValues([sheetHeaders_(plan.name)]);
+    sheet.setTabColor(plan.tabColor);
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, width)
+      .setBackground(plan.headerColor)
+      .setFontColor('#ffffff')
+      .setFontWeight('bold');
+    plan.widths.forEach(function(w, i) { sheet.setColumnWidth(i + 1, w); });
+    sheet.getRange(2, 1, bodyRows, width).setVerticalAlignment('top');
+    if (plan.leftAlign) sheet.getRange(2, 1, bodyRows, width).setHorizontalAlignment('left');
+    sheet.getRange(1, 1, bodyRows + 1, width).setWrap(plan.wrap);
+    plan.hideColumns.forEach(function(col) { sheet.hideColumns(col); });
+    plan.notes.forEach(function(n) { sheet.getRange(1, n.column).setNote(n.text); });
+    if (plan.filter) {
+      // 列の数が変わっていたら作り直す（絞り込みの条件はリセットされる）
+      const existing = sheet.getFilter();
+      if (existing && existing.getRange().getNumColumns() !== width) existing.remove();
+      if (!sheet.getFilter()) sheet.getRange(1, 1, sheet.getMaxRows(), width).createFilter();
+    }
+    plan.dateColumns.forEach(function(col) {
+      sheet.getRange(2, col, bodyRows, 1).setNumberFormat('yyyy/mm/dd hh:mm');
+    });
+
+    if (plan.inputColumns) {
+      sheet.getRange(2, plan.inputColumns.start, bodyRows, plan.inputColumns.count).setBackground(INPUT_COLUMN_COLOR);
+      sheet.getRange(1, plan.inputColumns.start, 1, plan.inputColumns.count).setBackground('#e37400');
+    }
+    if (plan.choiceColumn) {
+      const rule = SpreadsheetApp.newDataValidation()
+        .requireValueInList(plan.choices, true)
+        .setAllowInvalid(false)
+        .setHelpText(plan.choiceHelp)
+        .build();
+      sheet.getRange(2, plan.choiceColumn, bodyRows, 1).setDataValidation(rule);
+    }
+    // 行の色分け（条件付き書式）。既存のルールは置き換える
+    const rules = plan.rowColorRules.map(function(r) {
+      return SpreadsheetApp.newConditionalFormatRule()
+        .whenFormulaSatisfied(r.formula)
+        .setBackground(r.color)
+        .setRanges([sheet.getRange(2, 1, bodyRows, r.toColumn)])
+        .build();
+    });
+    sheet.setConditionalFormatRules(rules);
+
+    if (plan.protect && sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET).length === 0) {
+      sheet.protect().setWarningOnly(true).setDescription(PROTECT_DESCRIPTION);
+    }
+  });
+
+  gasWriteHomeFlowGuide_(ss);
+  gasSyncSettingRows_(ss);
+
+  // 並び順。非表示にする前に並べ替える（表示中のシートを1つ以上残すため、最後に はじめに を開く）
+  plans.forEach(function(plan) {
+    const sheet = ss.getSheetByName(plan.name);
+    if (!sheet) return;
+    ss.setActiveSheet(sheet);
+    ss.moveActiveSheet(plan.position);
+  });
+  const home = ss.getSheetByName(SHEET_NAMES.HOME);
+  if (home) ss.setActiveSheet(home);
+  plans.forEach(function(plan) {
+    const sheet = ss.getSheetByName(plan.name);
+    if (sheet && plan.hidden && !sheet.isSheetHidden()) sheet.hideSheet();
+  });
+  SpreadsheetApp.flush();
+}
+
+/**
+ * 「はじめに」の右側（D列〜）に操作フロー図を描く。前回の図は消してから描き直す（何度実行しても同じ結果）。
+ * 左側の要約（A〜B列）には触れない。
+ */
+function gasWriteHomeFlowGuide_(ss) {
+  assertGASWriteEnabled_('gasWriteHomeFlowGuide_');
+  const sheet = ss.getSheetByName(SHEET_NAMES.HOME);
+  if (!sheet) return;
+  const guide = buildHomeFlowGuide_();
+  const width = guide.widths.length;
+  const height = guide.rows.length;
+  const clearRows = Math.max(height + 10, 40);
+
+  // 前回の図を消す（結合の解除・値・書式）
+  const old = sheet.getRange(guide.startRow, guide.startColumn, clearRows, width);
+  old.breakApart();
+  old.clear();
+
+  sheet.setColumnWidth(guide.startColumn - 1, FLOW_GUIDE.spacerWidth);
+  guide.widths.forEach(function(w, i) { sheet.setColumnWidth(guide.startColumn + i, w); });
+
+  const area = sheet.getRange(guide.startRow, guide.startColumn, height, width);
+  area.setValues(guide.rows);
+  area.setBackgrounds(flowGuideBackgrounds_(guide));
+  area.setWrap(true).setVerticalAlignment('middle').setFontSize(10);
+
+  guide.styles.forEach(function(style, r) {
+    const row = sheet.getRange(guide.startRow + r, guide.startColumn, 1, width);
+    if (style === 'title' || style === 'header') {
+      row.setFontColor('#ffffff').setFontWeight('bold');
+    }
+    if (style === 'title') row.setFontSize(12);
+    if (style === 'note') row.setFontColor('#5f6368');
+    if (style === 'step' || style === 'case' || style === 'example' || style === 'menu' || style === 'header') {
+      // 矢印の列は中央寄せ、箱の列は枠で囲む
+      for (let c = 0; c < width; c++) {
+        const cell = sheet.getRange(guide.startRow + r, guide.startColumn + c);
+        if (c % 2 === 1) {
+          cell.setHorizontalAlignment('center').setFontColor(style === 'header' ? '#ffffff' : FLOW_GUIDE.colors.arrow).setFontWeight('bold');
+        } else if (style !== 'header') {
+          cell.setBorder(true, true, true, true, false, false, '#9aa0a6', SpreadsheetApp.BorderStyle.SOLID);
+        }
+      }
+    }
+    if (style === 'step') row.setFontWeight('bold');
+    if (style === 'menu') {
+      sheet.getRange(guide.startRow + r, guide.startColumn).setFontWeight('bold').setHorizontalAlignment('center');
+      sheet.getRange(guide.startRow + r, guide.startColumn + 2).setFontWeight('bold');
+    }
+    if (style === 'legend') {
+      const swatch = sheet.getRange(guide.startRow + r, guide.startColumn);
+      swatch.setFontWeight('bold').setHorizontalAlignment('center')
+        .setBorder(true, true, true, true, false, false, '#9aa0a6', SpreadsheetApp.BorderStyle.SOLID);
+      const item = guide.legend.find(function(l) { return l.row === r; });
+      if (item && item.dark) swatch.setFontColor('#ffffff');
+    }
+  });
+  guide.partialMerges.forEach(function(m) {
+    sheet.getRange(guide.startRow + m.row, guide.startColumn + m.offset, 1, m.count).merge();
+  });
+  guide.merges.forEach(function(r) {
+    sheet.getRange(guide.startRow + r, guide.startColumn, 1, width).merge();
+  });
+}
+
+/**
+ * 「設定」シートを最新の項目に合わせる（何度実行しても同じ結果）
+ *   - 「説明」列（C列）を最新の説明・入力例に更新する（同じなら書き込まない）
+ *   - 新しく増えた項目の行を末尾に追加する（値は既定値）
+ *   - 決まった値しか入らない項目の「値」セルにプルダウンを付ける
+ * 顧客が入力した「値」は変更しない。
+ * @returns {{notes: number, added: string[]}}
+ */
+function gasSyncSettingRows_(ss) {
+  assertGASWriteEnabled_('gasSyncSettingRows_');
+  const sheet = ss.getSheetByName(SHEET_NAMES.SETTINGS);
+  if (!sheet) return { notes: 0, added: [] };
+  const lastRow = sheet.getLastRow();
+  const values = lastRow >= 2 ? sheet.getRange(2, 1, lastRow - 1, 3).getValues() : [];
+  const rowOf = {};
+  let notes = 0;
+  values.forEach(function(row, i) {
+    const label = String(row[0]).trim();
+    rowOf[label] = i + 2;
+    const def = SETTING_ROWS.find(function(s) { return s.label === label; });
+    if (!def || String(row[2]) === def.note) return;
+    sheet.getRange(i + 2, 3).setValues([[def.note]]);
+    notes++;
+  });
+
+  const initial = buildInitialSheetLayout_()[SHEET_NAMES.SETTINGS].slice(1);
+  const missing = initial.filter(function(row) { return !rowOf[row[0]]; });
+  if (missing.length) {
+    const start = Math.max(lastRow, 1) + 1;
+    sheet.getRange(start, 1, missing.length, 3).setValues(missing);
+    missing.forEach(function(row, i) { rowOf[row[0]] = start + i; });
+  }
+
+  buildSheetFormatPlan_().find(function(p) { return p.name === SHEET_NAMES.SETTINGS; }).settingChoices
+    .forEach(function(c) {
+      if (!rowOf[c.label]) return;
+      const rule = SpreadsheetApp.newDataValidation()
+        .requireValueInList(c.choices, true)
+        .setAllowInvalid(false)
+        .setHelpText('一覧から選んでください（「説明」列を参照）')
+        .build();
+      sheet.getRange(rowOf[c.label], 2).setDataValidation(rule);
+    });
+  return { notes: notes, added: missing.map(function(row) { return row[0]; }) };
+}
+
+// ------------------------------------------------------------
+// 定期実行（時間主導型トリガー）の開始・停止・状態
+// ------------------------------------------------------------
+
+/** 要対応のお知らせを最後に送った日（日本時間 YYYY-MM-DD）を記録するスクリプトプロパティ */
+const TODO_NOTICE_PROPERTY = 'TODO_NOTICE_LAST_DATE';
+
+function gasSetNoticeDate_(date) {
+  assertGASWriteEnabled_('gasSetNoticeDate_');
+  PropertiesService.getScriptProperties().setProperty(TODO_NOTICE_PROPERTY, date);
+}
+
+/** 定期実行で呼ぶ関数（メニュー用の menuRunIntake はダイアログを出すため定期実行では使えない） */
+const SCHEDULE_HANDLER = 'runApplicantIntake';
+const SCHEDULE_EVERY_HOURS = 1;
+
+function gasFindScheduleTriggers_() {
+  return ScriptApp.getProjectTriggers().filter(function(t) {
+    return t.getHandlerFunction() === SCHEDULE_HANDLER;
+  });
+}
+
+/** 定期実行の状態（読み取りのみ。安全ロックの対象外） */
+function gasScheduleStatus() {
+  const count = gasFindScheduleTriggers_().length;
+  return { running: count > 0, lines: [
+    count > 0 ? '定期実行：動作中（' + SCHEDULE_EVERY_HOURS + '時間ごと）' : '定期実行：停止中',
+    count > 1 ? '⚠ 定期実行が' + count + '個登録されています。「定期実行を開始」を押すと1つに整理します。' : '',
+    '版：' + APP_VERSION
+  ].filter(function(line) { return line; }) };
+}
+
+/** 定期実行を開始する。登録済みのものは消してから1つだけ作る（二重に動かない） */
+function gasStartScheduledIntake() {
+  assertGASWriteEnabled_('gasStartScheduledIntake');
+  gasFindScheduleTriggers_().forEach(function(t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger(SCHEDULE_HANDLER).timeBased().everyHours(SCHEDULE_EVERY_HOURS).create();
+  const loaded = loadStoreFromSpreadsheet_(SpreadsheetApp.getActiveSpreadsheet());
+  return { lines: [
+    '定期実行を開始しました（' + SCHEDULE_EVERY_HOURS + '時間ごとに取り込み・返信を行います）。',
+    '返信の方法：' + loaded.settings.replyMode + (loaded.settings.testRecipient ? '（テスト送信先：' + loaded.settings.testRecipient + '）' : ''),
+    '止めるときはメニュー「定期実行を停止」を押してください。'
+  ] };
+}
+
+/** 定期実行を停止する */
+function gasStopScheduledIntake() {
+  assertGASWriteEnabled_('gasStopScheduledIntake');
+  const triggers = gasFindScheduleTriggers_();
+  triggers.forEach(function(t) { ScriptApp.deleteTrigger(t); });
+  return { lines: [triggers.length ? '定期実行を停止しました（' + triggers.length + '件）。' : '定期実行は登録されていません。'] };
+}
+
+/** 表示用シート（はじめに／要対応／応募者一覧）を今のデータで作り直す */
+function gasRefreshViews_(ss) {
+  assertGASWriteEnabled_('gasRefreshViews_');
+  const loaded = loadStoreFromSpreadsheet_(ss);
+  forgetViewSnapshots_(loaded.store);
+  saveStoreToSpreadsheet_(ss, loaded.store);
+}
+
+/**
+ * 旧レイアウト（確認待ち一覧・応募者マスターなど）から新しい構成へ移す
+ * データ（応募者・応募履歴・返信・操作履歴など）はそのまま引き継ぐ。
+ * 未実行の操作入力が残っている、新旧のシートが両方ある、見出しが想定と違う場合は何も変更せずに止める。
+ */
+function gasMigrateSheetLayout() {
+  assertGASWriteEnabled_('gasMigrateSheetLayout');
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheets = {};
+  ss.getSheets().forEach(function(sheet) {
+    sheets[sheet.getName()] = sheet.getDataRange().getValues();
+  });
+  const plan = buildLayoutMigrationPlan_(sheets);
+  if (!plan.ok) throw new Error('移行を中止しました（何も変更していません）：' + plan.reason);
+  if (!plan.needed) return { migrated: false, lines: ['すでに新しい構成です。'] };
+
+  plan.deleteColumns.forEach(function(d) {
+    // 改名前の名前で削除する（改名は後でまとめて行う）
+    const from = Object.keys(LEGACY_SHEET_NAMES).find(function(k) { return LEGACY_SHEET_NAMES[k] === d.sheet; });
+    ss.getSheetByName(from).deleteColumns(d.start, d.count);
+  });
+  plan.renames.forEach(function(r) {
+    ss.getSheetByName(r.from).setName(r.to);
+  });
+  plan.deleteSheets.forEach(function(name) {
+    ss.deleteSheet(ss.getSheetByName(name));
+  });
+  const created = gasSetupApplicantSheets();
+
+  return { migrated: true, lines: [
+    '新しい構成に移行しました。',
+    '名前を変えたシート：' + (plan.renames.map(function(r) { return r.from + ' → ' + r.to; }).join('、') || 'なし'),
+    '削除したシート：' + (plan.deleteSheets.join('、') || 'なし') + '（内容は「要対応」に作り直しました）',
+    '作成したシート：' + (created.join('、') || 'なし'),
+    '版：' + APP_VERSION
+  ] };
 }
 
 /**
@@ -259,11 +550,12 @@ function gasWriteTables_(ss, plan) {
 /**
  * store をシートへ保存する。担当者が入力中の値は保存直前に読み直して引き継ぐ。
  * @param {object[]} [results] 担当者操作の結果（成功した行の操作列を消し、結果を表示する）
+ * @param {object} [options] storeToTables_() の options（{ views: false } など）
  */
-function saveStoreToSpreadsheet_(ss, store, results) {
+function saveStoreToSpreadsheet_(ss, store, results, options) {
   assertGASWriteEnabled_('saveStoreToSpreadsheet_');
   // 内容が変わったシートだけを書き込む（変更がなければ何も書かない）
-  const plan = filterUnchangedTables_(storeToTables_(store, gasReadInputSheets_(ss), results), store);
+  const plan = filterUnchangedTables_(storeToTables_(store, gasReadInputSheets_(ss), results, options), store);
   if (!isEmptyPlan_(plan)) gasWriteTables_(ss, plan);
   markStorePersisted_(store, plan);
 }

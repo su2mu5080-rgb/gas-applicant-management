@@ -42,13 +42,13 @@ function createInMemoryWorkbook_(options) {
     load: function() {
       return tablesToStore_(state.tables, opts.clock ? { clock: opts.clock } : undefined);
     },
-    save: function(store, results) {
+    save: function(store, results, options) {
       state.saveCount++;
       if (opts.failSave && opts.failSave(state.saveCount)) {
         throw new Error('ダミーの保存失敗（' + state.saveCount + '回目）');
       }
       // GASと同じく、内容が変わったシートだけを書き込む
-      const plan = filterUnchangedTables_(storeToTables_(store, inputSheets(), results), store);
+      const plan = filterUnchangedTables_(storeToTables_(store, inputSheets(), results, options), store);
       const written = Object.keys(plan.replace).concat(Object.keys(plan.append));
       state.sheetWrites += written.length;
       state.writeLog.push(written);

@@ -40,6 +40,14 @@ function runApplicantIntakeDryRun() {
 }
 
 /** 担当者操作を実行した場合の結果を表示する（シートは変更しない） */
+/** 確認画面用：入力された操作をメモリ上で試す（シートは変更しない） */
+function previewStaffOperations_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const loaded = loadStoreFromSpreadsheet_(ss);
+  const results = applyStaffOperations_(loaded.store, loaded.staffInputs, { actor: gasGetActor_() });
+  return buildStaffConfirmMessage_(results);
+}
+
 function runStaffOperationsDryRun() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const loaded = loadStoreFromSpreadsheet_(ss);
@@ -85,7 +93,7 @@ function logIntakeReport_(report, isDryRun) {
   lines.push('登録：' + report.intake.registered + '件（返信対象：' + report.intake.replyReady +
     '件／確認待ち：' + report.intake.review + '件）');
   lines.push('取り込みエラー：' + report.intake.errors + '件');
-  lines.push('返信管理への登録：' + report.queued.queued + '件');
+  lines.push('返信の登録：' + report.queued.queued + '件');
   report.queued.skipped.forEach(function(s) {
     lines.push('  返信登録を見送り：' + s.applicationId + '（' + s.reason + '）');
   });
@@ -115,7 +123,7 @@ function logIntakeReport_(report, isDryRun) {
  *
  * @param {object} io
  *   load()                 → tablesToStore_() の結果
- *   save(store, results)   → 保存
+ *   save(store, results, options) → 保存（options.views === false なら表示用シートを作らない）
  *   fetchMails(settings, store) → MailDTO[]（取り込み済みのメールは本文なし）
  *   fetchFormResponses(settings, store) → フォームの回答[]（省略可。設定「応募フォームID」が空なら呼ばない）
  *   createMailer(settings) → { createDraft, sendEmail }
@@ -153,7 +161,8 @@ function runIntakeWorkflow_(io) {
     store,
     loaded.settings,
     io.createMailer(loaded.settings),
-    function(current) { io.save(current); },
+    // 1件ごとの保存では表示用シートを作り直さない（最後にまとめて更新する）
+    function(current) { io.save(current, undefined, { views: false }); },
     { shouldStop: stopAt(0.9) }
   );
 
@@ -167,10 +176,26 @@ function runIntakeWorkflow_(io) {
       labels = { applied: 0, failed: [{ threadId: '全体', error: String(e && e.message || e) }] };
     }
     recordLabelResult_(store, labelPlan, labels);
-    io.save(store);
+  }
+  // 最後に保存して表示用シートを最新にする（変化がなければ何も書き込まない）
+  io.save(store);
+
+  // 要対応のお知らせ（1日1回）。送る前に「送った日」を記録する（失敗しても同じ日に何度も送らない）
+  let notice = { send: false, reason: '未対応の環境' };
+  if (typeof io.sendNotice === 'function') {
+    notice = planTodoNotice_(store, loaded.settings, now(), io.getLastNoticeDate(), io.sheetUrl ? io.sheetUrl() : '');
+    if (notice.send) {
+      io.setLastNoticeDate(notice.date);
+      try {
+        io.sendNotice(notice.to, notice.subject, notice.body);
+        notice.sent = true;
+      } catch (e) {
+        notice.error = String(e && e.message || e);
+      }
+    }
   }
 
-  return { intake: intake, queued: queued, dispatch: dispatch, labelPlan: labelPlan, labels: labels };
+  return { intake: intake, queued: queued, dispatch: dispatch, labelPlan: labelPlan, labels: labels, notice: notice };
 }
 
 /** 担当者操作 → 保存 */
@@ -188,7 +213,7 @@ function formatIntakeRunLines_(result) {
   const lines = [
     '取り込み：登録' + intake.registered + '件（うち確認待ち' + intake.review + '件）／取り込みエラー' +
       intake.errors + '件／取り込み済みのため対象外' + intake.skipped + '件',
-    '返信管理への登録：' + result.queued.queued + '件',
+    '返信の登録：' + result.queued.queued + '件',
     '返信（' + d.mode + '）：下書き' + d.drafted + '件／送信' + d.sent + '件／要確認' + d.unknown + '件'
   ];
   if (intake.deferred > 0) lines.push('実行時間の上限が近いため次回に回したメール：' + intake.deferred + '件');
@@ -196,6 +221,8 @@ function formatIntakeRunLines_(result) {
   if (d.stoppedReason) lines.push('返信の中止理由：' + d.stoppedReason);
   lines.push('表示用ラベル：' + result.labels.applied + '件' +
     (result.labels.failed.length ? '（失敗' + result.labels.failed.length + '件）' : ''));
+  const n = result.notice || {};
+  lines.push('要対応のお知らせ：' + (n.sent ? n.to + ' に送信しました' : n.error ? '送信できませんでした（' + n.error + '）' : '送信なし（' + (n.reason || '') + '）'));
   return lines;
 }
 
@@ -208,7 +235,7 @@ function createGasWorkflowIo_(ss) {
   assertGASWriteEnabled_('createGasWorkflowIo_');
   return {
     load: function() { return loadStoreFromSpreadsheet_(ss); },
-    save: function(store, results) { saveStoreToSpreadsheet_(ss, store, results); },
+    save: function(store, results, options) { saveStoreToSpreadsheet_(ss, store, results, options); },
     fetchMails: function(settings, store) {
       return gasFetchMails_(settings.gmailQuery, INTAKE_MAX_THREADS, function(id) {
         return isMessageAlreadyHandled_(store, normalizeIdentifier_(id));
@@ -221,6 +248,10 @@ function createGasWorkflowIo_(ss) {
     },
     now: function() { return Date.now(); },
     createMailer: function(settings) { return createGasMailer_(settings); },
+    sheetUrl: function() { return ss.getUrl(); },
+    getLastNoticeDate: function() { return PropertiesService.getScriptProperties().getProperty(TODO_NOTICE_PROPERTY) || ''; },
+    setLastNoticeDate: function(date) { gasSetNoticeDate_(date); },
+    sendNotice: function(to, subject, body) { gasSendEmail_(to, subject, body); },
     applyLabels: function(plan) { return gasApplyThreadLabels_(plan); }
   };
 }

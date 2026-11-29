@@ -4,27 +4,40 @@
  *
  * 実際の読み書きは GasAdapters.gs が行う。ここでは2次元配列（getValues()の形）だけを扱う。
  *
- * シートの種類
- *   システム管理：応募者マスター／応募履歴／確認待ちキュー／返信管理／取り込みエラー（全件書き換え）
- *   追記のみ　　：操作履歴（既存行は変更しない）
- *   一覧（生成）：確認待ち一覧（担当者が確認・操作する画面。毎回作り直す）
- *   担当者が入力：案件マスター／設定（システムは書き込まない）
+ * シートの種類（左からこの順に並べる）
+ *   顧客が見る（毎回作り直す）：はじめに／要対応／応募者一覧／困ったとき
+ *   顧客が編集する　　　　　　：募集案件／設定（システムは書き込まない）
+ *   記録（追記のみ）　　　　　：操作履歴
+ *   システム用（非表示）　　　：システム_応募者／システム_応募履歴／システム_保留中の応募／
+ *                              システム_返信／システム_取り込みエラー（全件書き換え）
  *
- * 担当者の操作列（input: true）
- *   確認待ち一覧・返信管理・取り込みエラーの右端にある。
- *   書き換え時は対象IDごとに引き継ぎ、操作が成功した行だけ入力を消して処理結果を表示する。
+ * 担当者の操作列（input: true）は「要対応」シートの右端にだけある。
+ * 書き換え時は対象IDごとに引き継ぎ、操作が成功した行だけ入力を消して処理結果を表示する。
  */
 
 const SHEET_NAMES = Object.freeze({
-  REVIEW_VIEW: '確認待ち一覧',
-  APPLICANTS: '応募者マスター',
-  APPLICATIONS: '応募履歴',
-  REVIEW: '確認待ちキュー',
-  OUTBOX: '返信管理',
-  INTAKE_ERRORS: '取り込みエラー',
+  HOME: 'はじめに',
+  TROUBLESHOOTING: '困ったとき',
+  REVIEW_VIEW: '要対応',
+  APPLICANT_LIST: '応募者一覧',
+  JOBS: '募集案件',
+  SETTINGS: '設定',
   AUDIT: '操作履歴',
-  JOBS: '案件マスター',
-  SETTINGS: '設定'
+  APPLICANTS: 'システム_応募者',
+  APPLICATIONS: 'システム_応募履歴',
+  REVIEW: 'システム_保留中の応募',
+  OUTBOX: 'システム_返信',
+  INTAKE_ERRORS: 'システム_取り込みエラー'
+});
+
+/** 旧シート名 → 新シート名（既存のスプレッドシートの移行用） */
+const LEGACY_SHEET_NAMES = Object.freeze({
+  '応募者マスター': 'システム_応募者',
+  '応募履歴': 'システム_応募履歴',
+  '確認待ちキュー': 'システム_保留中の応募',
+  '返信管理': 'システム_返信',
+  '取り込みエラー': 'システム_取り込みエラー',
+  '案件マスター': '募集案件'
 });
 
 const INPUT_COLUMNS_REVIEW = [
@@ -35,38 +48,54 @@ const INPUT_COLUMNS_REVIEW = [
   { header: '処理結果', key: 'inputResult', input: true, result: true }
 ];
 
-const INPUT_COLUMNS_SIMPLE = [
-  { header: '操作', key: 'inputAction', input: true },
-  { header: '操作理由', key: 'inputReason', input: true },
-  { header: '処理結果', key: 'inputResult', input: true, result: true }
-];
-
 /**
  * 列定義
  *   type: string（既定）| number | bool | json
  *   input: true … 担当者の操作列（store には保存しない）
  */
 const SHEET_SCHEMAS = Object.freeze({
-  '確認待ち一覧': [
+  'はじめに': [
+    { header: '項目', key: 'label' },
+    { header: '内容', key: 'value' }
+  ],
+  '困ったとき': [
+    { header: '分類', key: 'category' },
+    { header: '困っていること（表示されるメッセージ）', key: 'symptom' },
+    { header: '考えられる原因', key: 'cause' },
+    { header: '対処方法', key: 'action' }
+  ],
+  '要対応': [
     { header: '対象ID', key: 'targetId' },
-    { header: '種別', key: 'kind' },
+    { header: '種類', key: 'kind' },
+    { header: '受付日時', key: 'receivedAt' },
     { header: '氏名', key: 'name' },
     { header: 'メールアドレス', key: 'email' },
     { header: '応募職種', key: 'job' },
     { header: '募集案件ID', key: 'jobId' },
-    { header: '判定', key: 'decision' },
-    { header: '受付日時', key: 'receivedAt' },
-    { header: '取り込みメモ', key: 'intakeNote' },
-    { header: '最新の理由', key: 'reviewReason' },
+    { header: '内容', key: 'detail' },
     { header: '同じメールの応募者ID', key: 'candidateIds' },
-    { header: '重複疑い', key: 'duplicateIds' }
+    { header: '確認待ちの重複（承認前に片方を却下）', key: 'duplicateIds', formerHeaders: ['重複の疑い'] },
+    { header: '選べる操作', key: 'allowedActions' }
   ].concat(INPUT_COLUMNS_REVIEW),
-  '応募者マスター': [
+  '応募者一覧': [
+    { header: '受付日時', key: 'receivedAt' },
+    { header: '氏名', key: 'name' },
+    { header: 'メールアドレス', key: 'email' },
+    { header: '応募職種', key: 'job' },
+    { header: '募集案件ID', key: 'jobId' },
+    { header: '受付窓口', key: 'channel' },
+    { header: '状況', key: 'status' },
+    { header: '返信', key: 'reply' },
+    { header: '応募者ID', key: 'applicantId' },
+    { header: '管理番号', key: 'recordId' },
+    { header: '元のメール', key: 'mailLink', type: 'gmailLink' }
+  ],
+  'システム_応募者': [
     { header: '応募者ID', key: 'applicantId' },
     { header: '氏名', key: 'name' },
     { header: 'メールアドレス', key: 'email' }
   ],
-  '応募履歴': [
+  'システム_応募履歴': [
     { header: '応募ID', key: 'applicationId' },
     { header: '応募者ID', key: 'applicantId' },
     { header: '氏名', key: 'name' },
@@ -84,7 +113,7 @@ const SHEET_SCHEMAS = Object.freeze({
     { header: '最新の理由', key: 'reviewReason' },
     { header: '理由履歴', key: 'reviewHistory', type: 'json' }
   ],
-  '確認待ちキュー': [
+  'システム_保留中の応募': [
     { header: '確認ID', key: 'reviewId' },
     { header: '氏名', key: 'name' },
     { header: 'メールアドレス', key: 'email' },
@@ -99,7 +128,7 @@ const SHEET_SCHEMAS = Object.freeze({
     { header: '最新の理由', key: 'reviewReason' },
     { header: '理由履歴', key: 'reviewHistory', type: 'json' }
   ],
-  '返信管理': [
+  'システム_返信': [
     { header: '送信ID', key: 'outboxId' },
     { header: '応募ID', key: 'applicationId' },
     { header: '応募者ID', key: 'applicantId' },
@@ -115,8 +144,8 @@ const SHEET_SCHEMAS = Object.freeze({
     { header: '下書きID', key: 'draftId' },
     { header: '実際の宛先', key: 'actualTo' },
     { header: 'エラー', key: 'error' }
-  ].concat(INPUT_COLUMNS_SIMPLE),
-  '取り込みエラー': [
+  ],
+  'システム_取り込みエラー': [
     { header: 'エラーID', key: 'errorId' },
     { header: 'メッセージID', key: 'messageId' },
     { header: '件名', key: 'subject' },
@@ -124,7 +153,7 @@ const SHEET_SCHEMAS = Object.freeze({
     { header: '記録日時', key: 'recordedAt' },
     { header: '理由', key: 'reason' },
     { header: '状態', key: 'status' }
-  ].concat(INPUT_COLUMNS_SIMPLE),
+  ],
   '操作履歴': [
     { header: '履歴ID', key: 'logId' },
     { header: '日時', key: 'at' },
@@ -137,7 +166,7 @@ const SHEET_SCHEMAS = Object.freeze({
     { header: '結果', key: 'result' },
     { header: 'メッセージ', key: 'message' }
   ],
-  '案件マスター': [
+  '募集案件': [
     { header: '案件ID', key: 'jobId' },
     { header: '職種名', key: 'jobName' },
     { header: '件名キーワード', key: 'subjectKeyword' },
@@ -152,23 +181,29 @@ const SHEET_SCHEMAS = Object.freeze({
 
 /** store の配列とシートの対応（全件書き換えの対象） */
 const STORE_TABLES = Object.freeze([
-  { sheet: '応募者マスター', field: 'applicants' },
-  { sheet: '応募履歴', field: 'applications' },
-  { sheet: '確認待ちキュー', field: 'reviewQueue' },
-  { sheet: '返信管理', field: 'outbox', idKey: 'outboxId' },
-  { sheet: '取り込みエラー', field: 'intakeErrors', idKey: 'errorId' }
+  { sheet: 'システム_応募者', field: 'applicants' },
+  { sheet: 'システム_応募履歴', field: 'applications' },
+  { sheet: 'システム_保留中の応募', field: 'reviewQueue' },
+  { sheet: 'システム_返信', field: 'outbox' },
+  { sheet: 'システム_取り込みエラー', field: 'intakeErrors' }
+]);
+
+/** 顧客向けの表示用シート（毎回作り直す）。build は ApplicantViews.gs */
+const VIEW_TABLES = Object.freeze([
+  { sheet: 'はじめに', build: 'buildHomeItems_' },
+  { sheet: '要対応', build: 'buildTodoItems_', idKey: 'targetId', inputs: true },
+  { sheet: '応募者一覧', build: 'buildApplicantListItems_' },
+  { sheet: '困ったとき', build: 'buildTroubleshootingItems_' }
 ]);
 
 /** 操作列があるシートと、行を特定する列 */
 const INPUT_SHEETS = Object.freeze([
-  { sheet: '確認待ち一覧', idKey: 'targetId' },
-  { sheet: '返信管理', idKey: 'outboxId' },
-  { sheet: '取り込みエラー', idKey: 'errorId' }
+  { sheet: '要対応', idKey: 'targetId' }
 ]);
 
-/** 各シートの操作列で選べる値（初期設定でプルダウンにする） */
-const STAFF_OPERATIONS_BY_SHEET = Object.freeze({
-  '確認待ち一覧': [
+/** 「要対応」の種類ごとに選べる操作 */
+const STAFF_OPERATIONS_BY_KIND = Object.freeze({
+  '応募の確認': [
     STAFF_OPERATION.ASSIGN_JOB_ID,
     STAFF_OPERATION.HOLD,
     STAFF_OPERATION.REJECT,
@@ -176,25 +211,44 @@ const STAFF_OPERATIONS_BY_SHEET = Object.freeze({
     STAFF_OPERATION.APPROVE_NEW,
     STAFF_OPERATION.APPROVE_NORMAL
   ],
-  '返信管理': [STAFF_OPERATION.REPLY_RETRY, STAFF_OPERATION.REPLY_CANCEL],
-  '取り込みエラー': [STAFF_OPERATION.INTAKE_RETRY]
+  '返信の確認': [STAFF_OPERATION.REPLY_RETRY, STAFF_OPERATION.REPLY_CANCEL],
+  '取り込みエラー': [STAFF_OPERATION.INTAKE_RETRY, STAFF_OPERATION.INTAKE_DISMISS]
 });
+
+/** 「要対応」の操作列のプルダウン（全ての種類の操作） */
+const STAFF_OPERATION_CHOICES = Object.freeze(
+  STAFF_OPERATIONS_BY_KIND['応募の確認']
+    .concat(STAFF_OPERATIONS_BY_KIND['返信の確認'])
+    .concat(STAFF_OPERATIONS_BY_KIND['取り込みエラー'])
+);
+
+/** シートの並び順（左から）と、非表示にするシート */
+const SHEET_ORDER = Object.freeze([
+  'はじめに', '要対応', '応募者一覧', '募集案件', '設定', '操作履歴', '困ったとき',
+  'システム_応募者', 'システム_応募履歴', 'システム_保留中の応募', 'システム_返信', 'システム_取り込みエラー'
+]);
+
+function isSystemSheet_(name) {
+  return String(name).indexOf('システム_') === 0;
+}
 
 /** 設定シートの項目 → 設定キー */
 const SETTING_ROWS = Object.freeze([
-  { label: '返信モード', key: 'replyMode', note: '下書き／自動送信／停止（既定：下書き）' },
-  { label: '自動送信の確認', key: 'autoSendConfirmed', note: '自動送信する場合のみ「確認済み」と入力' },
-  { label: '1回の最大処理件数', key: 'maxPerRun', note: '1回の実行で下書き・送信する上限（最大100）' },
-  { label: 'テスト送信先', key: 'testRecipient', note: '入力すると全ての返信をこのアドレス宛にする' },
-  { label: '会社名', key: 'companyName', note: 'テンプレートの{{会社名}}' },
-  { label: '署名', key: 'senderName', note: 'テンプレートの{{署名}}・差出人名' },
-  { label: 'Gmail検索条件', key: 'gmailQuery', note: '取り込むメールの検索条件' },
-  { label: '応募フォームID', key: 'formId', note: '「Googleフォームを作成」で自動入力。空欄ならフォームは取り込まない' },
-  { label: '表示用ラベル', key: 'labelEnabled', note: 'する／しない（既定：する）。処理済みの判定には使わない' },
-  { label: 'ラベル名の接頭辞', key: 'labelPrefix', note: '例：応募管理 → 「応募管理/取り込み済み」' },
-  { label: '1回の実行時間の上限（秒）', key: 'timeBudgetSec', note: '超えそうなら打ち切り、残りは次回（60〜330、既定270）' },
-  { label: '件名テンプレート', key: 'subjectTemplate', note: '使える項目：{{氏名}}{{応募職種}}{{会社名}}{{署名}}{{応募ID}}' },
-  { label: '本文テンプレート', key: 'bodyTemplate', note: '同上' }
+  { label: '返信モード', key: 'replyMode', choices: ['下書き', '自動送信', '停止'], note: '下書き／自動送信／停止 のどれかを入力（既定：下書き）。例：下書き → Gmailの下書きに返信を作るだけで、送信は担当者が行う' },
+  { label: '自動送信の確認', key: 'autoSendConfirmed', choices: ['確認済み'], note: '返信モードを「自動送信」にするときだけ「確認済み」と入力。空欄のままだと下書きになる（誤送信の防止）' },
+  { label: '1回の最大処理件数', key: 'maxPerRun', note: '1回の実行で下書き・送信する上限（1〜100）。例：20' },
+  { label: 'テスト送信先', key: 'testRecipient', note: '入力すると全ての返信がこのアドレス宛になる（応募者には届かない）。例：tantou@example.com。本番では空欄にする' },
+  { label: '会社名', key: 'companyName', note: 'テンプレートの{{会社名}}に入る。例：株式会社サンプル' },
+  { label: '署名', key: 'senderName', note: 'テンプレートの{{署名}}と差出人名に入る。例：採用担当 山田' },
+  { label: 'Gmail検索条件', key: 'gmailQuery', note: '取り込むメールの検索条件（Gmailの検索欄と同じ書き方）。例：subject:"応募通知" newer_than:7d' },
+  { label: '応募フォームID', key: 'formId', note: 'メニュー「Googleフォームを作成」で自動入力される。手入力は不要。空欄ならフォームは取り込まない' },
+  { label: '表示用ラベル', key: 'labelEnabled', choices: ['する', 'しない'], note: 'する／しない（既定：する）。「する」にすると取り込んだメールにGmailのラベルが付く' },
+  { label: 'ラベル名の接頭辞', key: 'labelPrefix', note: 'ラベル名の先頭。例：応募管理 → 「応募管理/取り込み済み」「応募管理/要対応」' },
+  { label: '要対応の通知先', key: 'noticeRecipient', note: '入力すると「要対応」があるとき1日1回お知らせメールを送る。空欄なら通知しない。例：tantou@example.com' },
+  { label: '通知の時刻（時）', key: 'noticeHour', choices: ['7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18'], note: 'この時刻以降の最初の定期実行で通知する（0〜23、既定：9）。例：9 → 9時台に通知' },
+  { label: '1回の実行時間の上限（秒）', key: 'timeBudgetSec', note: '超えそうなら途中で止め、残りは次回に回す（60〜330、既定270）。通常は変更不要' },
+  { label: '件名テンプレート', key: 'subjectTemplate', note: '返信メールの件名。使える項目：{{氏名}}{{応募職種}}{{会社名}}{{署名}}{{応募ID}}。例：【{{会社名}}】ご応募ありがとうございます（{{応募職種}}）' },
+  { label: '本文テンプレート', key: 'bodyTemplate', note: '返信メールの本文。件名と同じ項目が使える。例：{{氏名}} 様（改行）この度は「{{応募職種}}」にご応募いただき…' }
 ]);
 
 function sheetHeaders_(sheetName) {
@@ -235,6 +289,17 @@ function cellToValue_(value, col) {
   return cellToText_(value);
 }
 
+/**
+ * Gmailのメッセージを開くリンク（=HYPERLINK 式）。
+ * 式に入れるのは英数字だけのメッセージIDに限る（メール由来の文字列で式を作らない＝数式インジェクション対策）。
+ * フォームの回答などメッセージIDがないものは空欄。
+ */
+function gmailLinkFormula_(messageId) {
+  const id = String(messageId || '');
+  if (!/^[0-9a-f]{8,32}$/i.test(id)) return '';
+  return '=HYPERLINK("https://mail.google.com/mail/#all/' + id + '","メールを開く")';
+}
+
 function valueToCell_(value, col) {
   const type = col.type || 'string';
   if (value === undefined || value === null) {
@@ -243,6 +308,7 @@ function valueToCell_(value, col) {
   if (type === 'json') return JSON.stringify(value);
   if (type === 'number') return Number(value) || 0;
   if (type === 'bool') return value === true;
+  if (type === 'gmailLink') return gmailLinkFormula_(value);
   // 数式として解釈される入力を無効化（メール本文等からの数式インジェクション対策）
   const text = String(value);
   return /^[=+\-@]/.test(text) ? "'" + text : text;
@@ -260,8 +326,11 @@ function stripFormulaGuard_(text) {
 function assertHeaders_(sheetName, values) {
   const expected = sheetHeaders_(sheetName);
   const actual = (values && values[0] ? values[0] : []).slice(0, expected.length).map(cellToText_);
+  const schema = SHEET_SCHEMAS[sheetName];
   const same = expected.length === actual.length && expected.every(function(h, i) {
-    return h === String(actual[i]).trim();
+    const text = String(actual[i]).trim();
+    // 表示用シートは、見出しの名前を変えた後も初期設定を実行するまでは以前の名前を受け付ける（列の位置は同じ）
+    return h === text || (schema[i].formerHeaders || []).indexOf(text) !== -1;
   });
   if (!same) {
     throw new Error(
@@ -362,6 +431,8 @@ function tablesToStore_(tables, options) {
   });
 
   restoreStoreCounters_(store);
+  const settings = normalizeReplySettings_(rawSettings);
+  store.displaySettings = { replyMode: settings.replyMode };
 
   // 読み込んだ時点のシートの内容を覚える（操作列は保存直前に読み直すため、ここでは読み込み時の値）
   const currentInputs = {};
@@ -370,7 +441,7 @@ function tablesToStore_(tables, options) {
 
   return {
     store: store,
-    settings: normalizeReplySettings_(rawSettings),
+    settings: settings,
     jobMaster: jobMaster,
     staffInputs: staffInputs
   };
@@ -380,34 +451,8 @@ function tablesToStore_(tables, options) {
 // 保存：store → シート
 // ------------------------------------------------------------
 
-/** 確認待ち一覧の行（応募履歴側の確認待ちと確認待ちキューの両方） */
-function buildReviewViewItems_(store) {
-  return getPendingReviews_(store).map(function(item) {
-    const isQueue = store.reviewQueue.indexOf(item) !== -1;
-    const duplicates = findPendingDuplicateLocal_(store, item).matches.map(function(m) {
-      return m.applicationId || m.reviewId;
-    });
-    return {
-      targetId: isQueue ? item.reviewId : item.applicationId,
-      kind: isQueue ? '確認待ちキュー' : '応募履歴',
-      name: item.name,
-      email: item.email,
-      job: item.job,
-      jobId: item.jobId,
-      decision: item.decision,
-      receivedAt: item.receivedAt,
-      intakeNote: item.intakeNote,
-      reviewReason: item.reviewReason,
-      candidateIds: findApplicantsByEmail_(store, item.email).map(function(p) {
-        return p.applicantId;
-      }).join('、'),
-      duplicateIds: duplicates.join('、')
-    };
-  });
-}
-
 function formatOperationResult_(result, at) {
-  return (result.success ? '完了：' : 'エラー：') + result.message + (at ? '（' + at + '）' : '');
+  return (result.success ? '完了：' : 'エラー：') + result.message + (at ? '（' + formatJst_(at) + '）' : '');
 }
 
 /**
@@ -449,31 +494,42 @@ function buildRowsWithInputs_(sheetName, idKey, items, currentValues, results, a
  * @param {object} store
  * @param {object} [currentTables] 保存直前に読み込んだ操作列のあるシートの値 { シート名: values }
  * @param {object[]} [results] 今回の担当者操作の結果（applyStaffOperations_ の戻り値）
+ * @param {object} [options] { views: false … 表示用シートを作らない（返信の途中の保存で使い、書き込みを減らす） }
  * @returns {{replace: object, append: object}}
  *   replace: { シート名: データ行（見出しを除く）}  … 全件書き換え
  *   append:  { シート名: データ行 }                 … 追記
  */
-function storeToTables_(store, currentTables, results) {
+function storeToTables_(store, currentTables, results, options) {
   const current = currentTables || {};
+  const withViews = !(options && options.views === false);
   const at = storeNow_(store);
   const replace = {};
 
+  function plainRows(sheetName, items) {
+    const schema = SHEET_SCHEMAS[sheetName];
+    return items.map(function(item) {
+      return schema.map(function(col) { return valueToCell_(item[col.key], col); });
+    });
+  }
+
   STORE_TABLES.forEach(function(def) {
-    const items = store[def.field] || [];
-    if (def.idKey) {
-      replace[def.sheet] = buildRowsWithInputs_(def.sheet, def.idKey, items, current[def.sheet], results, at);
-    } else {
-      const schema = SHEET_SCHEMAS[def.sheet];
-      replace[def.sheet] = items.map(function(item) {
-        return schema.map(function(col) { return valueToCell_(item[col.key], col); });
-      });
-    }
+    replace[def.sheet] = plainRows(def.sheet, store[def.field] || []);
   });
 
-  replace[SHEET_NAMES.REVIEW_VIEW] = buildRowsWithInputs_(
-    SHEET_NAMES.REVIEW_VIEW, 'targetId', buildReviewViewItems_(store),
-    current[SHEET_NAMES.REVIEW_VIEW], results, at
-  );
+  // 顧客向けの表示用シート（要対応は操作列を引き継ぐ）
+  const builders = {
+    buildHomeItems_: buildHomeItems_,
+    buildTodoItems_: buildTodoItems_,
+    buildApplicantListItems_: buildApplicantListItems_,
+    buildTroubleshootingItems_: buildTroubleshootingItems_
+  };
+  VIEW_TABLES.forEach(function(def) {
+    if (!withViews) return;
+    const items = builders[def.build](store);
+    replace[def.sheet] = def.inputs
+      ? buildRowsWithInputs_(def.sheet, def.idKey, items, current[def.sheet], results, at)
+      : plainRows(def.sheet, items);
+  });
 
   const auditSchema = SHEET_SCHEMAS[SHEET_NAMES.AUDIT];
   const from = Number(store.persistedAuditCount) || 0;
