@@ -2,7 +2,7 @@
 
 Gmailに届く応募通知を取り込み、応募者の登録・重複判定・担当者確認・受付返信までをGoogleスプレッドシート上で管理するGoogle Apps Script（GAS）のシステムです。人が判断すべき応募だけを担当者に回し、誤った紐付け・二重登録・二重返信を仕組みで防ぎます。
 
-- 自動テスト：**665件・29スイートが全て成功**（[docs/TEST_RESULTS.md](docs/TEST_RESULTS.md)）
+- 自動テスト：**886件・30スイートが全て成功**（[docs/TEST_RESULTS.md](docs/TEST_RESULTS.md)）
 - GAS実環境：検証用スプレッドシートで、Gmail・Googleフォームからの取り込み〜担当者操作〜自動送信まで動作確認済み（[docs/VERIFICATION.md](docs/VERIFICATION.md)）
 - 安全ロック：本番のGmail・スプレッドシートへの書き込みは全て `assertGASWriteEnabled_` で停止中
 - 架空データでのデモ：[docs/DEMO.md](docs/DEMO.md)
